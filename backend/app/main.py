@@ -113,7 +113,12 @@ def stats() -> dict:
     resolved = [t for t in real if t["status"] == "resolved"]
     paid = sum(p["amount_sompi"] for p in PAYOUTS.values())
     owed = sum(w["owed_sompi"] for w in WORKERS.values())
-    return {"tasks": len(real), "ai_only": len(real) - len(human), "sent_to_humans": len(human),
+    # Coût humain total (payé + dû + frais réseau), gold questions comprises : c'est le vrai
+    # prix du contrôle qualité. Divisé par le nombre de réponses vérifiées par des humains.
+    fees = sum(p["fee_sompi"] for p in PAYOUTS.values())
+    per_answer = round((paid + owed + fees) / len(resolved)) if resolved else None
+    return {"cost_per_verified_answer_sompi": per_answer,
+            "tasks": len(real), "ai_only": len(real) - len(human), "sent_to_humans": len(human),
             "resolved_by_humans": len(resolved), "human_answers": sum(len(t["answers"]) for t in real),
             "paid_sompi": paid, "owed_sompi": owed, "payouts": len(PAYOUTS),
             "fees_sompi": sum(p["fee_sompi"] for p in PAYOUTS.values())}
