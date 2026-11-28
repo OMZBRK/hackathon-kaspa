@@ -29,11 +29,12 @@ import logging
 import secrets
 import socket
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from typing import Optional
 
 import segno
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -49,6 +50,7 @@ WORKERS: dict[str, dict] = {}
 PAYOUTS: dict[str, dict] = {}        # txid -> paiement
 EARLY_EVENTS: dict[str, list] = {}   # événements reçus avant que submit() ait rendu la main
 SUBSCRIBERS: set[asyncio.Queue] = set()
+SIGNUPS: dict[str, deque] = {}       # IP -> heures des dernières inscriptions (anti-vidage de la trésorerie)
 kaspa: Optional[KaspaPay] = None
 
 STAGE_NAMES = {0: "cheap models agree", 1: "AI arbiter", 2: "crowd", 3: "experts"}
@@ -128,15 +130,15 @@ def new_task(**fields) -> dict:
 
 
 def public_task(t: dict) -> dict:
-    """Vue pour le tableau de bord (jamais envoyée telle quelle aux travailleurs)."""
-    return {k: v for k, v in t.items() if k != "only_for"}
+    """Vue pour le tableau de bord : jamais la bonne réponse, le leurre ni le masque du piège."""
+    return {k: v for k, v in t.items() if k not in ("only_for", "expected", "decoy", "flash")}
 
 
 def worker_view(t: dict) -> dict:
     """Ce que voit le travailleur : ni la réponse attendue, ni l'avis des modèles."""
     return {"id": t["id"], "context": t["context"], "question": t["question"], "options": t["options"],
             "tier": t["tier"], "price_eur": t["price_eur"],
-            "decoy": t["decoy"],     # rendu INVISIBLE et inatteignable : seul un bot peut le choisir
+            "alt": t["decoy"],       # leurre, rendu INVISIBLE et inatteignable : seul un bot peut le choisir
             "flash": t["flash"]}     # piège de mémoire : masque 0/1, jamais le mot en clair
 
 
@@ -262,7 +264,7 @@ def public_payout(p: dict) -> dict:
 
 def public_worker(w: dict) -> dict:
     hidden = ("served", "paying", "unpaid_receipts", "trap_results", "weak_flags", "withheld_receipts",
-              "withheld_task_ids")
+              "withheld_task_ids", "token", "pending_control")
     return {**{k: v for k, v in w.items() if k not in hidden},
             "reliability": quality.reliability(w["gold_correct"], w["gold_total"]),
             "expert": is_expert(w), "llm_suspect": llm_suspect(w),
@@ -273,9 +275,17 @@ def public_worker(w: dict) -> dict:
 
 
 @app.post("/api/workers")
-async def create_worker(body: NewWorker):
+async def create_worker(body: NewWorker, request: Request):
     """Inscrit un travailleur. Sans adresse fournie, le SERVEUR lui crée un wallet testnet de démo :
-    la clé privée lui est renvoyée une seule fois et n'est pas conservée par le serveur."""
+    la clé privée lui est renvoyée une seule fois et n'est pas conservée par le serveur.
+    Renvoie aussi un JETON secret, exigé ensuite pour recevoir et répondre aux tâches."""
+    ip = request.client.host if request.client else "?"
+    recent = SIGNUPS.setdefault(ip, deque())
+    while recent and time.time() - recent[0] > 60:
+        recent.popleft()
+    if len(recent) >= config.NEW_WORKERS_PER_IP_PER_MIN:
+        raise HTTPException(429, "Trop d'inscriptions depuis cette adresse, réessayez dans une minute")
+    recent.append(time.time())
     private_key = None
     address = (body.address or "").strip()
     if address:
@@ -288,7 +298,8 @@ async def create_worker(body: NewWorker):
          "unpaid_task_ids": [], "unpaid_receipts": [], "receipts": [], "gold_total": 0, "gold_correct": 0,
          "trap_results": [], "answered": 0, "suspicious": 0,
          "signals": {"blur": 0, "paste": 0, "hidden": 0, "copy": 0},
-         "served": 0, "paying": False, **security.new_worker_fields()}
+         "served": 0, "paying": False, "token": secrets.token_urlsafe(16), "pending_control": None,
+         **security.new_worker_fields()}
     WORKERS[w["id"]] = w
     if kaspa:
         try:
@@ -297,13 +308,22 @@ async def create_worker(body: NewWorker):
             del WORKERS[w["id"]]
             raise HTTPException(400, f"Adresse refusée par le nœud : {e}")
     emit("worker", stats=stats())
-    return {"worker": public_worker(w), "private_key": private_key}
+    return {"worker": public_worker(w), "private_key": private_key, "token": w["token"]}
 
 
 def _worker(worker_id: str) -> dict:
     w = WORKERS.get(worker_id)
     if not w:
         raise HTTPException(404, "Travailleur inconnu")
+    return w
+
+
+def _authed(worker_id: str, token: Optional[str]) -> dict:
+    """Seul le détenteur du jeton peut recevoir et répondre aux tâches de ce travailleur
+    (sinon n'importe qui pourrait, avec un id lu sur /api/workers, faire rater des pièges à un juré)."""
+    w = _worker(worker_id)
+    if not token or not secrets.compare_digest(token, w["token"]):
+        raise HTTPException(403, "Jeton du travailleur manquant ou invalide")
     return w
 
 
@@ -322,14 +342,19 @@ def _answered(t: dict, w: dict) -> bool:
 
 
 @app.get("/api/workers/{worker_id}/next")
-async def next_task(worker_id: str):
+async def next_task(worker_id: str, x_worker_token: Optional[str] = Header(None)):
     """Sert la prochaine tâche.
     1. La tâche "épinglée" de la démo (le juré est l'expert) si elle n'a pas encore été faite.
     2. Une fois sur GOLD_EVERY, une gold question ou un piège, indiscernable des autres.
     3. Sinon la file d'attente ; les tâches d'expert sont réservées aux experts prouvés."""
-    w = _worker(worker_id)
+    w = _authed(worker_id, x_worker_token)
     if quality.is_blocked(w["gold_correct"], w["gold_total"]):
         return {"task": None, "reason": "blocked"}
+    # Un contrôle servi mais pas encore répondu est resservi : recharger la page ne permet pas
+    # d'esquiver un piège ou une gold question.
+    pending = TASKS.get(w["pending_control"] or "")
+    if pending and pending["status"] == "needs_human" and not _answered(pending, w):
+        return {"task": worker_view(pending)}
     pinned = TASKS.get(config.DEMO_FIRST_TASK)
     if pinned and pinned["pinned"] and not _answered(pinned, w) and not llm_suspect(w):
         return {"task": worker_view(pinned)}
@@ -340,12 +365,14 @@ async def next_task(worker_id: str):
         m = security.make_memory_trap()
         t = new_task(context="", question=security.MEMORY_QUESTION, options=m["options"], flash=m["flash"],
                      gold=True, trap=True, expected=m["word"], only_for=w["id"], source="memory")
+        w["pending_control"] = t["id"]
         return {"task": worker_view(t)}
     if llm_suspect(w) or w["served"] % quality.GOLD_EVERY == 0:
         pool = [g for g in gold_pool() if g["tier"] == "crowd" or is_expert(w)]
         g = pool[w["gold_total"] % len(pool)]
         t = new_task(context=g["context"], question=g["question"], options=g["options"], tier=g["tier"],
                      gold=True, trap=g["trap"], expected=g["answer"], only_for=w["id"], source="gold")
+        w["pending_control"] = t["id"]
         return {"task": worker_view(t)}
     for t in TASKS.values():
         if (t["status"] == "needs_human" and not t["gold"] and not _answered(t, w)
@@ -362,8 +389,8 @@ class Answer(BaseModel):
 
 
 @app.post("/api/tasks/{task_id}/answer")
-async def answer_task(task_id: str, body: Answer):
-    w = _worker(body.worker_id)
+async def answer_task(task_id: str, body: Answer, x_worker_token: Optional[str] = Header(None)):
+    w = _authed(body.worker_id, x_worker_token)
     t = TASKS.get(task_id)
     if not t or (t["status"] != "needs_human" and not t["pinned"]):
         raise HTTPException(404, "Tâche indisponible")
@@ -373,6 +400,8 @@ async def answer_task(task_id: str, body: Answer):
     if _answered(t, w) or (t["only_for"] or w["id"]) != w["id"]:
         raise HTTPException(409, "Déjà répondu")
     w["weak_flags"].append(security.weak_flag(body.signals))
+    if w["pending_control"] == t["id"]:
+        w["pending_control"] = None
     if is_decoy:
         # Leurre choisi : invisible et inatteignable pour un humain -> bot qui lit la page.
         # La réponse ne touche ni le consensus ni le solde.

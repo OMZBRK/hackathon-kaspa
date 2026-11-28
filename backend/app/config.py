@@ -25,6 +25,8 @@ HUMANS_PER_TASK = int(os.getenv("HUMANS_PER_TASK", "1"))
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
 DEMO_FIRST_TASK = os.getenv("DEMO_FIRST_TASK", "expert-6b").strip()
 PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
+# Anti-vidage de la trésorerie : inscriptions max par IP et par minute (un partage de connexion = 1 IP)
+NEW_WORKERS_PER_IP_PER_MIN = int(os.getenv("NEW_WORKERS_PER_IP_PER_MIN", "8"))
 
 EXPLORER_TX = "https://tn10.kaspa.stream/transactions/"  # explorer-tn10.kaspa.org était en panne le jour J
 FRONTEND_DIR = ROOT / "frontend"
