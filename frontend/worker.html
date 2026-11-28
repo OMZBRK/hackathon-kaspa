@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earn KAS · Proof of Human Work</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="phone">
+  <h1>Proof of Human Work</h1>
+  <p class="muted" style="margin:4px 0 14px">Help an AI when it is not sure. Get paid in KAS (testnet).</p>
+
+  <!-- Étape 0 : inscription -->
+  <div class="panel" id="join" hidden>
+    <h2>Where should we pay you?</h2>
+    <input type="text" id="address" placeholder="kaspatest:… (optional)">
+    <p class="small muted">No wallet? Leave it empty: we create a demo testnet wallet for you.</p>
+    <button id="start" style="width:100%">Start earning</button>
+    <p class="small" id="joinError" style="color:var(--bad)"></p>
+  </div>
+
+  <div id="work" hidden>
+    <!-- Solde dû : reçus signés hors chaîne -->
+    <div class="panel">
+      <h2>Your balance</h2>
+      <div class="big"><span id="owed">0</span> KAS <span class="small muted">owed · <span id="paid">0</span> KAS paid on-chain</span></div>
+      <div class="progress"><i id="bar" style="width:0"></i></div>
+      <div class="small muted" id="rule"></div>
+      <div class="small muted" id="me" style="margin-top:6px"></div>
+    </div>
+
+    <!-- Tâche en cours -->
+    <div class="panel" id="taskPanel">
+      <h2>Is this customer review positive, negative or neutral?</h2>
+      <div class="task" id="taskText">…</div>
+      <div class="choices" id="choices"></div>
+    </div>
+
+    <div class="panel" id="receiptPanel" hidden>
+      <h2>Last signed receipt (off-chain, instant)</h2>
+      <div class="mono" id="receipt"></div>
+    </div>
+
+    <div class="panel" id="payoutPanel" hidden>
+      <h2>Your Kaspa payments</h2>
+      <div id="payouts"></div>
+    </div>
+
+    <details class="panel" id="keyPanel" hidden>
+      <summary class="small muted">Your demo wallet key (testnet only)</summary>
+      <div class="mono" id="key" style="margin-top:8px"></div>
+    </details>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const kas = s => (s / 1e8).toLocaleString("en", {maximumFractionDigits: 4});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let info, worker, task, shownAt, payouts = {};
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+  return r.json();
+}
+
+function renderWorker() {
+  $("owed").textContent = kas(worker.owed_sompi);
+  $("paid").textContent = kas(worker.paid_sompi);
+  $("bar").style.width = Math.min(100, 100 * worker.owed_sompi / info.payout_threshold_sompi) + "%";
+  $("rule").textContent = `${kas(info.reward_sompi)} KAS per answer · paid on-chain automatically at ${kas(info.payout_threshold_sompi)} KAS`;
+  $("me").innerHTML = `<span class="mono">${esc(worker.address)}</span><br>reliability score ${Math.round(worker.reliability * 100)}% · ${worker.answered} answers`;
+  worker.payouts.forEach(p => payouts[p.txid] = p);
+  renderPayouts();
+}
+
+function renderPayouts() {
+  const list = Object.values(payouts).sort((a, b) => b.submitted_at - a.submitted_at);
+  $("payoutPanel").hidden = !list.length;
+  $("payouts").innerHTML = list.map(p => `<div class="payout">
+    <div class="row"><b>+${kas(p.amount_sompi)} KAS</b><span class="pill ${p.status}">${p.status === "mature" ? "spendable" : p.status === "pending" ? "received, maturing…" : "sent…"}</span></div>
+    <div class="small muted">seen after ${p.pending_after_s ?? "…"} s · spendable after ${p.mature_after_s ?? "…"} s</div>
+    <div class="small muted">${p.task_ids.length} tasks in the transaction payload</div>
+    <div class="mono"><a href="${p.explorer}" target="_blank">view transaction</a></div></div>`).join("");
+}
+
+async function loadTask() {
+  const r = await api(`/api/workers/${worker.id}/next`);
+  task = r.task;
+  if (!task) {
+    $("taskText").textContent = r.reason === "blocked" ? "Your reliability score is too low: no more tasks." : "No task right now. The AI is confident about everything! Checking again…";
+    $("choices").innerHTML = "";
+    if (r.reason !== "blocked") setTimeout(loadTask, 3000);
+    return;
+  }
+  $("taskText").textContent = task.text;
+  $("choices").innerHTML = task.options.map(o => `<button data-o="${o}">${o}</button>`).join("");
+  shownAt = performance.now();
+  document.querySelectorAll("#choices button").forEach(b => b.onclick = () => answer(b.dataset.o));
+}
+
+async function answer(option) {
+  document.querySelectorAll("#choices button").forEach(b => b.disabled = true);
+  try {
+    const r = await api(`/api/tasks/${task.id}/answer`, {worker_id: worker.id, answer: option, elapsed_ms: Math.round(performance.now() - shownAt)});
+    worker = r.worker; renderWorker();
+    $("receiptPanel").hidden = false;
+    $("receipt").innerHTML = r.receipt
+      ? `${esc(r.receipt.message)}<br><span class="muted">signature:</span> ${esc(r.receipt.signature || "(off-chain mode)")}`
+      : `<span class="muted">No reward for this answer (quality check).</span>`;
+  } catch (e) { console.error(e); }
+  loadTask();
+}
+
+async function enter() {
+  $("join").hidden = true; $("work").hidden = false;
+  renderWorker(); loadTask();
+  new EventSource("/api/events").onmessage = async e => {
+    const m = JSON.parse(e.data);
+    if (m.event === "payout" && m.payout.worker_id === worker.id) {
+      payouts[m.payout.txid] = m.payout; renderPayouts();
+      worker = (await api(`/api/workers/${worker.id}`)).worker; renderWorker();
+    }
+  };
+}
+
+$("start").onclick = async () => {
+  try {
+    const r = await api("/api/workers", {address: $("address").value.trim() || null});
+    worker = r.worker;
+    localStorage.setItem("pohw_worker", worker.id);
+    if (r.private_key) localStorage.setItem("pohw_key", r.private_key);
+    showKey(); enter();
+  } catch (e) { $("joinError").textContent = e.message; }
+};
+
+function showKey() {
+  const k = localStorage.getItem("pohw_key");
+  if (k) { $("keyPanel").hidden = false; $("key").textContent = k; }
+}
+
+(async () => {
+  info = await api("/api/info");
+  const saved = localStorage.getItem("pohw_worker");
+  if (saved) {
+    try { worker = (await api(`/api/workers/${saved}`)).worker; showKey(); return enter(); }
+    catch { localStorage.removeItem("pohw_worker"); localStorage.removeItem("pohw_key"); }
+  }
+  $("join").hidden = false;
+})();
+</script>
+</body>
+</html>

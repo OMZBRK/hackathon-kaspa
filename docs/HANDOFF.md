@@ -1,0 +1,130 @@
+# Récap d'équipe — Proof of Human Work
+
+Repo : https://github.com/OMZBRK/hackathon-kaspa — Deadline : Devpost avant **16h00**, gel des fonctionnalités vers 15h00.
+
+Ce fichier sert à (1) savoir où on en est, (2) savoir qui fait quoi, (3) reprendre sur un autre PC ou avec une autre IA.
+
+## 1. État actuel
+
+| Élément | État |
+|---|---|
+| Connexion testnet-10 (SDK Python `kaspa` 2.1.0) | **Testé, fonctionne** |
+| Tableau KIP-9 via `calculate_storage_mass` | **Testé** (chiffres dans le README) |
+| Reçu signé hors chaîne + vérification | **Testé** (un reçu falsifié est rejeté) |
+| Routage IA → humain, gold questions, fiabilité, consensus | **Testé par l'API** |
+| Pages web (tableau de bord, page travailleur) | Servies par le serveur, **pas encore regardées dans un navigateur ni sur téléphone** |
+| Paiement on-chain avec payload | Code écrit, **PAS ENCORE TESTÉ avec de vrais fonds** : la trésorerie est vide. Il s'arrête bien sur « Insufficient funds ». |
+| Événements `pending` → `maturity` | Code écrit d'après la doc, **forme réelle des événements à confirmer** au premier vrai paiement |
+| Vrai modèle IA (Gemini) | **Pas fait** : `ai_router.py` est un classifieur de secours par lexique |
+
+## 2. À faire tout de suite (Omar)
+
+1. Poster l'adresse de trésorerie sur **#help-desk** pour recevoir des KAS de testnet (demander ~50 KAS).
+   L'adresse s'affiche avec `python -m backend.scripts.make_wallet`.
+2. Dès réception : `python -m backend.scripts.send_test`. Le script fait un vrai paiement de 1 KAS et
+   affiche les événements bruts `pending` / `maturity` avec leurs délais. **Noter les deux délais pour le pitch.**
+3. Si la forme des événements diffère de ce que suppose le code (`event["data"]["record"]["id"]` = id de
+   transaction), corriger `_dispatch` dans `backend/app/kaspa_pay.py`.
+4. Vérifier que le lien explorateur s'ouvre (`EXPLORER_TX` dans `backend/app/config.py`) et que le payload y est lisible.
+
+La clé privée de la trésorerie est dans `.env`, **qui n'est pas dans git**. Pour que Clément et Evann fassent
+de vrais paiements, leur envoyer la ligne `TREASURY_PRIVATE_KEY=...` en message privé (testnet uniquement).
+Sans elle, leur serveur tourne en mode « hors chaîne » : tout marche sauf le paiement.
+
+## 3. Installation (chaque membre)
+
+```bash
+git clone https://github.com/OMZBRK/hackathon-kaspa
+cd hackathon-kaspa
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux : source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env          # macOS/Linux : cp .env.example .env
+python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Puis http://localhost:8000 (client) et http://localhost:8000/worker.html (travailleur).
+
+**Git : chacun sur sa branche**, pour ne pas se marcher dessus : `git checkout -b front` (Clément),
+`git checkout -b ai` (Evann), puis `git push -u origin <branche>` et fusion dans `main`. Les fichiers
+sont séparés par personne, donc peu de conflits.
+
+## 4. Qui fait quoi
+
+### Clément — front (`frontend/`)
+HTML/CSS/JS simple, sans build. Les pages marchent déjà, il reste à les rendre belles et à les tester sur téléphone.
+- `index.html` : tableau de bord projeté pendant le pitch. `worker.html` : page mobile ouverte par QR code.
+- Priorité démo : sur `worker.html`, rendre très visible le passage **sent → received, maturing… → spendable**
+  avec les deux délais en secondes. C'est le moment fort du pitch.
+- L'interface est en anglais (pitch en anglais).
+
+API à connaître (tout est en JSON) :
+
+| Appel | Rôle |
+|---|---|
+| `GET /api/info` | réseau, trésorerie, solde, récompense, seuil, tableau KIP-9, stats |
+| `POST /api/batches` `{texts: [...]}` | soumet un lot, renvoie les tâches routées |
+| `POST /api/demo/seed` | charge 12 avis de démo |
+| `GET /api/tasks` | toutes les tâches + stats |
+| `POST /api/workers` `{address?}` | inscrit un travailleur (crée un wallet de démo si pas d'adresse) |
+| `GET /api/workers/{id}` | solde dû, fiabilité, paiements |
+| `GET /api/workers/{id}/next` | prochaine tâche |
+| `POST /api/tasks/{id}/answer` `{worker_id, answer, elapsed_ms}` | réponse → reçu signé |
+| `GET /api/payouts` | paiements on-chain |
+| `GET /api/events` | flux temps réel (SSE) : événements `tasks`, `answer`, `payout`, `payout_error` |
+| `GET /qr.svg` | QR code vers la page travailleur |
+
+Un paiement (`payout`) contient : `txid`, `amount_sompi`, `task_ids`, `payload`, `fee_sompi`, `mass`,
+`status` (`submitted` → `pending` → `mature`), `pending_after_s`, `mature_after_s`, `explorer`.
+Montants en **sompi** : 1 KAS = 100 000 000 sompi.
+
+**Téléphones et QR code** : le téléphone doit pouvoir joindre le PC. Mettre l'IP locale du PC dans `.env`
+(`PUBLIC_URL=http://192.168.x.x:8000`). Si le wifi de l'école isole les appareils, utiliser un partage de
+connexion depuis un téléphone, ou un tunnel. **À tester tôt, c'est le risque n°1 de la démo.**
+
+### Evann — IA et qualité (`backend/app/ai_router.py`, `backend/app/quality.py`)
+- **Priorité 1 : remplacer le classifieur de secours par un vrai modèle** dans `ai_router.classify`.
+  Le contrat à respecter est en tête du fichier : renvoyer `{"label", "confidence", "model"}`.
+  Rien d'autre à modifier dans le projet. Mettre la clé d'API dans `.env` (jamais dans git).
+  Tant que ce n'est pas fait, l'interface affiche honnêtement `lexicon-baseline`.
+- Priorité 2 : `quality.py` contient déjà gold questions, fiabilité (lissage de Laplace), consensus
+  pondéré, anti-bot sur le temps de réponse. À ajuster et à savoir expliquer au jury.
+- Pour un vrai consensus à 3 humains : `HUMANS_PER_TASK=3` dans `.env`.
+- Bonus du brief pas faits : prix dynamique, tableau de bord du « coût par réponse fiable ».
+
+### Omar — Kaspa (`backend/app/kaspa_pay.py`, `backend/app/main.py`, `backend/scripts/`)
+Voir section 2. Ensuite : répétition de la démo complète avec un vrai téléphone.
+
+## 5. Ce qu'il faut savoir expliquer au jury (vérifié dans le SDK, pas supposé)
+
+- **Pourquoi des paiements groupés** : `calculate_storage_mass` donne 100 000 pour une sortie de 0,1 KAS,
+  soit la masse standard maximale (`maximum_standard_transaction_mass()` = 100 000). 1 KAS → ~10 000.
+  Payer 0,01 € par transaction est donc impossible en transaction standard, pas seulement « mal vu ».
+- **Pourquoi un paiement par travailleur** : 10 sorties de 1 KAS dans une même transaction donnent 100 011,
+  au-dessus de la limite. Le regroupement se fait dans le temps (plusieurs tâches, une sortie), pas en
+  mettant plein de travailleurs dans une transaction.
+- **Frais** : le nœud testnet-10 annonçait un fee rate de 100 sompi/gramme. Frais = masse × fee rate, donc
+  un paiement de 1 KAS (masse ~10 000) coûterait ~0,01 KAS sur ce testnet. **Le « ~0,0001 KAS par
+  transaction » du brief n'est vrai qu'à 1 sompi/gramme : ne pas l'affirmer sans avoir vérifié le fee rate
+  mainnet.** Le vrai chiffre s'affichera dans l'interface (`fee_sompi`) après le premier paiement.
+- **Maturité** : `pending` = vu par le wallet, pas dépensable ; `maturity` = dépensable après 100 de
+  profondeur DAA. C'est un réglage du wallet (`UtxoProcessor.set_user_transaction_maturity_daa`), pas du
+  consensus. On garde la valeur par défaut.
+- **Payload** : `pohw:1:{"w":"<travailleur>","t":["<tâche>",...]}`, passé à `Generator(payload=...)`.
+- **Reçu** : JSON signé avec `sign_message` par la clé de la trésorerie, vérifiable avec `verify_message`.
+
+## 6. Pièges rencontrés (pour ne pas les refaire)
+
+- `Resolver()` du SDK part en timeout sur notre réseau → on interroge les resolvers en HTTP nous-mêmes
+  (`find_node_url`). En secours : `KASPA_RPC_URL=wss://vector-10.kaspa.green/kaspa/testnet-10/wrpc/borsh`.
+- `to_address()` attend `"testnet"`, pas `"testnet-10"`.
+- `Generator(...)` avec une sortie exige `priority_fee` (on met 0).
+- Les callbacks d'événements du SDK sont synchrones et sur un autre thread → `loop.call_soon_threadsafe`.
+- L'état du serveur est en mémoire : un redémarrage efface tâches, travailleurs et soldes dus.
+  **Ne pas redémarrer le serveur pendant la démo.**
+
+## 7. Soumission
+
+Devpost : https://build-ai-on-kaspa.devpost.com/ — lien du repo + slides. Pitch 3 min + 2 min de questions, en anglais.
+Phrase clé face à KaspaStream : *"We don't use AI to check humans — we use humans to check AI."*
+Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
