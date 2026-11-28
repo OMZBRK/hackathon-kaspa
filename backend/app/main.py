@@ -38,7 +38,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai_router, config, merkle, quality
+from . import ai_router, config, merkle, quality, security
 from .kaspa_pay import KaspaPay, new_keypair, storage_mass_table
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -53,7 +53,6 @@ kaspa: Optional[KaspaPay] = None
 
 STAGE_NAMES = {0: "cheap models agree", 1: "AI arbiter", 2: "crowd", 3: "experts"}
 REVIEW_QUESTION = "Is this customer review positive, negative or neutral?"
-TRAP_WINDOW, TRAP_FLAG = 5, 4        # signalé si >= 4 pièges ratés sur les 5 derniers
 
 DEMO_REVIEWS = [
     "Great product, fast delivery, I recommend it.",
@@ -121,8 +120,9 @@ def new_task(**fields) -> dict:
          "question": "", "options": [], "model_a": None, "model_b": None, "ai_missing": None,
          "note": None, "price_eur": 0.01, "source": "live", "stage": 2, "status": "needs_human",
          "gold": False, "trap": False, "expected": None, "pinned": False, "only_for": None,
-         "answers": [], "final": None}
+         "answers": [], "final": None, "decoy": None, "flash": None}
     t.update(fields)
+    t["decoy"] = security.new_decoy(t["options"])   # bouton invisible pour un humain (canari)
     TASKS[t["id"]] = t
     return t
 
@@ -135,7 +135,9 @@ def public_task(t: dict) -> dict:
 def worker_view(t: dict) -> dict:
     """Ce que voit le travailleur : ni la réponse attendue, ni l'avis des modèles."""
     return {"id": t["id"], "context": t["context"], "question": t["question"], "options": t["options"],
-            "tier": t["tier"], "price_eur": t["price_eur"]}
+            "tier": t["tier"], "price_eur": t["price_eur"],
+            "decoy": t["decoy"],     # rendu INVISIBLE et inatteignable : seul un bot peut le choisir
+            "flash": t["flash"]}     # piège de mémoire : masque 0/1, jamais le mot en clair
 
 
 def stats() -> dict:
@@ -158,7 +160,8 @@ def stats() -> dict:
             "human_answers": sum(len(t["answers"]) for t in real),
             "cost_per_verified_answer_sompi": per_answer,
             "paid_sompi": paid, "owed_sompi": owed, "fees_sompi": fees, "payouts": len(PAYOUTS),
-            "workers": len(WORKERS), "llm_suspects": sum(llm_suspect(w) for w in WORKERS.values())}
+            "workers": len(WORKERS), "llm_suspects": sum(llm_suspect(w) for w in WORKERS.values()),
+            "withheld_sompi": sum(w["withheld_sompi"] for w in WORKERS.values())}
 
 
 class Batch(BaseModel):
@@ -233,9 +236,8 @@ def gold_pool() -> list[dict]:
 
 
 def llm_suspect(w: dict) -> bool:
-    """Copieur de LLM présumé : rate les pièges (là où les LLM se trompent avec assurance)."""
-    last = w["trap_results"][-TRAP_WINDOW:]
-    return len(last) >= TRAP_WINDOW and last.count(False) >= TRAP_FLAG
+    """Copieur d'IA présumé : score de preuves au-dessus du seuil du test séquentiel (security.py)."""
+    return security.is_suspect(w)
 
 
 def is_expert(w: dict) -> bool:
@@ -244,9 +246,9 @@ def is_expert(w: dict) -> bool:
 
 
 def weight(w: dict) -> float:
-    """Poids du vote : fiabilité mesurée, divisée par deux si copie de LLM présumée."""
+    """Poids du vote : fiabilité mesurée ; 0 si copie d'IA présumée (vote invisible)."""
     r = quality.reliability(w["gold_correct"], w["gold_total"])
-    return round(r * 0.5, 3) if llm_suspect(w) else r
+    return 0.0 if llm_suspect(w) else r
 
 
 # ---------------------------------------------------------------- travailleurs
@@ -259,9 +261,12 @@ def public_payout(p: dict) -> dict:
 
 
 def public_worker(w: dict) -> dict:
-    return {**{k: v for k, v in w.items() if k not in ("served", "paying", "unpaid_receipts", "trap_results")},
+    hidden = ("served", "paying", "unpaid_receipts", "trap_results", "weak_flags", "withheld_receipts",
+              "withheld_task_ids")
+    return {**{k: v for k, v in w.items() if k not in hidden},
             "reliability": quality.reliability(w["gold_correct"], w["gold_total"]),
             "expert": is_expert(w), "llm_suspect": llm_suspect(w),
+            "evidence": security.evidence(w), "trust": security.state(w),
             "traps_seen": len(w["trap_results"]), "traps_failed": w["trap_results"].count(False),
             "blocked": quality.is_blocked(w["gold_correct"], w["gold_total"]),
             "payouts": [public_payout(p) for p in PAYOUTS.values() if p["worker_id"] == w["id"]]}
@@ -281,8 +286,9 @@ async def create_worker(body: NewWorker):
         address, private_key = kp["address"], kp["private_key"]
     w = {"id": "w" + secrets.token_hex(3), "address": address, "owed_sompi": 0, "paid_sompi": 0,
          "unpaid_task_ids": [], "unpaid_receipts": [], "receipts": [], "gold_total": 0, "gold_correct": 0,
-         "trap_results": [], "answered": 0, "suspicious": 0, "signals": {"blur": 0, "paste": 0, "hidden": 0},
-         "served": 0, "paying": False}
+         "trap_results": [], "answered": 0, "suspicious": 0,
+         "signals": {"blur": 0, "paste": 0, "hidden": 0, "copy": 0},
+         "served": 0, "paying": False, **security.new_worker_fields()}
     WORKERS[w["id"]] = w
     if kaspa:
         try:
@@ -325,10 +331,17 @@ async def next_task(worker_id: str):
     if quality.is_blocked(w["gold_correct"], w["gold_total"]):
         return {"task": None, "reason": "blocked"}
     pinned = TASKS.get(config.DEMO_FIRST_TASK)
-    if pinned and pinned["pinned"] and not _answered(pinned, w):
+    if pinned and pinned["pinned"] and not _answered(pinned, w) and not llm_suspect(w):
         return {"task": worker_view(pinned)}
     w["served"] += 1
-    if w["served"] % quality.GOLD_EVERY == 0:
+    if security.wants_memory_trap(w):
+        # Piège de mémoire : nouveaux comptes d'abord, à chaque tâche si "watch",
+        # uniquement des contrôles si "suspect" (vote invisible).
+        m = security.make_memory_trap()
+        t = new_task(context="", question=security.MEMORY_QUESTION, options=m["options"], flash=m["flash"],
+                     gold=True, trap=True, expected=m["word"], only_for=w["id"], source="memory")
+        return {"task": worker_view(t)}
+    if llm_suspect(w) or w["served"] % quality.GOLD_EVERY == 0:
         pool = [g for g in gold_pool() if g["tier"] == "crowd" or is_expert(w)]
         g = pool[w["gold_total"] % len(pool)]
         t = new_task(context=g["context"], question=g["question"], options=g["options"], tier=g["tier"],
@@ -345,7 +358,7 @@ class Answer(BaseModel):
     worker_id: str
     answer: str
     elapsed_ms: int = 0
-    signals: dict = {}    # compteurs du navigateur : blur, paste, hidden (complément, pas une preuve)
+    signals: dict = {}    # compteurs du navigateur : blur, paste, hidden, copy (complément, pas une preuve)
 
 
 @app.post("/api/tasks/{task_id}/answer")
@@ -354,10 +367,20 @@ async def answer_task(task_id: str, body: Answer):
     t = TASKS.get(task_id)
     if not t or (t["status"] != "needs_human" and not t["pinned"]):
         raise HTTPException(404, "Tâche indisponible")
-    if body.answer not in t["options"]:
+    is_decoy = body.answer == t.get("decoy")
+    if body.answer not in t["options"] and not is_decoy:
         raise HTTPException(400, "Réponse invalide")
     if _answered(t, w) or (t["only_for"] or w["id"]) != w["id"]:
         raise HTTPException(409, "Déjà répondu")
+    w["weak_flags"].append(security.weak_flag(body.signals))
+    if is_decoy:
+        # Leurre choisi : invisible et inatteignable pour un humain -> bot qui lit la page.
+        # La réponse ne touche ni le consensus ni le solde.
+        w["decoy_hits"] += 1
+        w["answered"] += 1
+        log.warning("leurre choisi par %s (score %s)", w["id"], security.evidence(w))
+        emit("answer", worker_id=w["id"], stats=stats())
+        return {"earned": False, "receipt": None, "worker": public_worker(w)}
 
     suspicious = quality.is_suspicious(body.elapsed_ms)
     w["answered"] += 1
@@ -383,16 +406,24 @@ async def answer_task(task_id: str, body: Answer):
         earned = False                        # réponse trop rapide pour avoir lu
 
     receipt = None
+    shadow = llm_suspect(w)                   # vote invisible : gains RETENUS (pas confisqués)
+    if not shadow and w["withheld_sompi"]:    # repassé sous le seuil : on libère ce qui était retenu
+        w["owed_sompi"] += w["withheld_sompi"]
+        w["unpaid_task_ids"] += w["withheld_task_ids"]
+        w["unpaid_receipts"] += w["withheld_receipts"]
+        w["withheld_sompi"], w["withheld_task_ids"], w["withheld_receipts"] = 0, [], []
     if earned:
-        w["owed_sompi"] += config.REWARD_SOMPI
-        w["unpaid_task_ids"].append(t["id"])
+        dest = ("withheld_sompi", "withheld_task_ids", "withheld_receipts") if shadow else \
+               ("owed_sompi", "unpaid_task_ids", "unpaid_receipts")
+        w[dest[0]] += config.REWARD_SOMPI
+        w[dest[1]].append(t["id"])
         body_r = {"v": 1, "task": t["id"], "worker": w["id"], "address": w["address"],
                   "amount_sompi": config.REWARD_SOMPI, "ts": int(time.time())}
         receipt = kaspa.sign_receipt(body_r) if kaspa else {
             "message": json.dumps(body_r, sort_keys=True, separators=(",", ":")), "signature": None}
         receipt["leaf"] = merkle.leaf(receipt["message"])
         w["receipts"].append(receipt)
-        w["unpaid_receipts"].append(receipt["leaf"])
+        w[dest[2]].append(receipt["leaf"])
 
     emit("answer", worker_id=w["id"], stats=stats())
     if kaspa and w["owed_sompi"] >= config.PAYOUT_THRESHOLD_SOMPI and not w["paying"]:
@@ -432,6 +463,30 @@ async def do_payout(w: dict) -> None:
     emit("payout", payout=public_payout(p), stats=stats())
     for etype, at in EARLY_EVENTS.pop(p["txid"], []):
         _apply_chain_event(p, etype, at)
+
+
+# ---------------------------------------------------------------- détection des copieurs d'IA
+@app.get("/api/detector")
+async def detector():
+    """État du détecteur : score de chaque travailleur + taux MESURÉS sur les pièges de mémoire.
+    Les taux mesurés servent à remplacer P_HUMAN_PASS / P_AI_FAIL dans security.py."""
+    mem = [t for t in TASKS.values() if t["source"] == "memory" and t["answers"]]
+    by_state: dict[str, list] = {}
+    for t in mem:
+        w = WORKERS.get(t["only_for"])
+        if w:
+            by_state.setdefault(security.state(w), []).append(t["answers"][0]["answer"] == t["expected"])
+    return {
+        "params": {"p_human_pass": security.P_HUMAN_PASS, "p_ai_fail": security.P_AI_FAIL,
+                   "suspect_at": round(security.SUSPECT_AT, 2), "watch_at": security.WATCH_AT,
+                   "trusted_at": round(security.TRUSTED_AT, 2), "llr_fail": round(security.LLR_FAIL, 2),
+                   "llr_pass": round(security.LLR_PASS, 2)},
+        "memory_traps": {st: {"answered": len(v), "passed": sum(v)} for st, v in by_state.items()},
+        "workers": [{"id": w["id"], "trust": security.state(w), "evidence": security.evidence(w),
+                     "traps": len(w["trap_results"]), "traps_failed": w["trap_results"].count(False),
+                     "decoy_hits": w["decoy_hits"], "weak_signals": sum(w["weak_flags"]),
+                     "withheld_sompi": w["withheld_sompi"]} for w in WORKERS.values()],
+    }
 
 
 # ---------------------------------------------------------------- infos, preuves, debug

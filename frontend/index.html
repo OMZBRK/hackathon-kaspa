@@ -43,6 +43,14 @@
     </div>
 
     <div class="panel">
+      <h2>Humans · AI-copy detector (live)</h2>
+      <div id="humans"><span class="muted small">Nobody yet. Scan the QR code.</span></div>
+      <p class="small muted" style="margin:8px 0 0">One evidence score per worker (sequential test): memory traps, hidden decoys,
+        knowledge traps and capped behaviour signals. Flagged accounts keep answering, but their votes are ignored and
+        their earnings are held.</p>
+    </div>
+
+    <div class="panel">
       <h2>Kaspa treasury</h2>
       <div id="offline" class="warnbox" hidden>Off-chain mode: no treasury key, no payment is sent.</div>
       <div class="mono" id="treasury"></div>
@@ -116,6 +124,27 @@ function renderPayouts() {
   </div>`).join("");
 }
 
+const TRUST = {trusted: ["done", "trusted human"], new: ["ai", "new"], neutral: ["ai", "checking…"],
+               watch: ["human", "watch: more traps"], suspect: ["reorg", "suspected AI copy"]};
+function renderHumans(workers) {
+  if (!workers.length) return;
+  // Jauge : score de preuves de -3 (humain) à +6 (copieur) ; seuils du test séquentiel en repères.
+  const pos = v => Math.max(0, Math.min(100, (v + 3) / 9 * 100));
+  $("humans").innerHTML = workers.map(w => {
+    const [cls, label] = TRUST[w.trust] || ["ai", w.trust];
+    const color = {done: "var(--good)", human: "var(--warn)", reorg: "var(--bad)"}[cls] || "var(--muted)";
+    return `<div class="payout">
+      <div class="row"><b>${esc(w.id)}</b><span class="pill ${cls}">${label}</span>
+        <span class="small muted">score ${w.evidence > 0 ? "+" : ""}${w.evidence}</span></div>
+      <div style="position:relative;height:8px;border-radius:4px;background:var(--line,#333);margin:6px 0">
+        <i style="position:absolute;left:0;top:0;bottom:0;width:${pos(w.evidence)}%;background:${color};border-radius:4px"></i>
+        <i style="position:absolute;left:${pos(2.3)}%;top:-2px;bottom:-2px;width:2px;background:var(--warn)"></i>
+        <i style="position:absolute;left:${pos(4.5)}%;top:-2px;bottom:-2px;width:2px;background:var(--bad)"></i></div>
+      <div class="small muted">traps ${w.traps_seen - w.traps_failed}/${w.traps_seen} passed · decoys ${w.decoy_hits}
+        ${w.trust === "suspect" ? ` · votes ignored · ${kas(w.withheld_sompi)} KAS held` : ""}</div></div>`;
+  }).join("");
+}
+
 async function refresh() {
   info = await api("/api/info");
   $("offline").hidden = info.kaspa_enabled;
@@ -130,6 +159,7 @@ async function refresh() {
     <td>${r.standard ? '<span class="pill done">ok</span>' : '<span class="pill human">over limit (' + r.limit.toLocaleString("en") + ')</span>'}</td></tr>`).join("");
   const t = await api("/api/tasks");
   renderStats(t.stats); renderTasks(t.tasks);
+  renderHumans((await api("/api/workers")).workers);
   (await api("/api/payouts")).payouts.forEach(p => payouts[p.txid] = p);
   renderPayouts();
 }
