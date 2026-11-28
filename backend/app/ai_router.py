@@ -8,6 +8,12 @@ CONTRAT (le reste du code ne dépend que de ça) :
 
 Le serveur envoie la tâche aux humains quand confidence < CONFIDENCE_THRESHOLD.
 
+Clés OPTIONNELLES pour la cascade (le serveur les affiche si elles sont présentes) :
+    "stage":   0 si les 2 modèles bon marché sont d'accord, 1 si l'arbitre a tranché
+    "model_a": réponse du 1er modèle        "model_b": réponse du 2e modèle
+    "note":    texte court, ex. "arbiter flipped under swap test"
+Sans "stage", une tâche acceptée par l'IA est comptée à l'étage 0.
+
 ÉTAT ACTUEL : un classifieur de SECOURS par lexique, volontairement simple et honnête
 (il s'affiche "lexicon-baseline" dans l'interface). Il sert à faire tourner la démo sans
 clé d'API. Evann : remplace le corps de `classify` par l'appel au vrai modèle (Gemini),

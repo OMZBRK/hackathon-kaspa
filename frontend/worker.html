@@ -32,8 +32,8 @@
 
     <!-- Tâche en cours -->
     <div class="panel" id="taskPanel">
-      <h2>Is this customer review positive, negative or neutral?</h2>
-      <div class="task" id="taskText">…</div>
+      <h2 id="taskTier">Task</h2>
+      <div class="task"><div class="muted small" id="taskContext"></div><div id="taskText">…</div></div>
       <div class="choices" id="choices"></div>
     </div>
 
@@ -59,6 +59,11 @@ const $ = id => document.getElementById(id);
 const kas = s => (s / 1e8).toLocaleString("en", {maximumFractionDigits: 4});
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let info, worker, task, shownAt, payouts = {};
+// Signaux de comportement (complément, pas une preuve) : quitter l'onglet, coller du texte.
+const signals = {blur: 0, paste: 0, hidden: 0};
+window.addEventListener("blur", () => signals.blur++);
+document.addEventListener("paste", () => signals.paste++);
+document.addEventListener("visibilitychange", () => { if (document.hidden) signals.hidden++; });
 
 async function api(path, body) {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
@@ -70,8 +75,8 @@ function renderWorker() {
   $("owed").textContent = kas(worker.owed_sompi);
   $("paid").textContent = kas(worker.paid_sompi);
   $("bar").style.width = Math.min(100, 100 * worker.owed_sompi / info.payout_threshold_sompi) + "%";
-  $("rule").textContent = `${kas(info.reward_sompi)} KAS per answer · paid on-chain automatically at ${kas(info.payout_threshold_sompi)} KAS`;
-  $("me").innerHTML = `<span class="mono">${esc(worker.address)}</span><br>reliability score ${Math.round(worker.reliability * 100)}% · ${worker.answered} answers`;
+  $("rule").textContent = `${kas(info.reward_sompi)} testnet KAS per answer · paid on-chain automatically at ${kas(info.payout_threshold_sompi)} KAS`;
+  $("me").innerHTML = `<span class="mono">${esc(worker.address)}</span><br>reliability score ${Math.round(worker.reliability * 100)}% · ${worker.answered} answers${worker.expert ? " · proven expert" : ""}`;
   worker.payouts.forEach(p => payouts[p.txid] = p);
   renderPayouts();
 }
@@ -82,7 +87,7 @@ function renderPayouts() {
   $("payouts").innerHTML = list.map(p => `<div class="payout">
     <div class="row"><b>+${kas(p.amount_sompi)} KAS</b><span class="pill ${p.status}">${p.status === "mature" ? "spendable" : p.status === "pending" ? "received, maturing…" : "sent…"}</span></div>
     <div class="small muted">seen after ${p.pending_after_s ?? "…"} s · spendable after ${p.mature_after_s ?? "…"} s</div>
-    <div class="small muted">${p.task_ids.length} tasks in the transaction payload</div>
+    <div class="small muted">Merkle root of ${p.task_ids.length} receipt(s) in the transaction payload</div>
     <div class="mono"><a href="${p.explorer}" target="_blank">view transaction</a></div></div>`).join("");
 }
 
@@ -90,21 +95,25 @@ async function loadTask() {
   const r = await api(`/api/workers/${worker.id}/next`);
   task = r.task;
   if (!task) {
+    $("taskContext").textContent = "";
     $("taskText").textContent = r.reason === "blocked" ? "Your reliability score is too low: no more tasks." : "No task right now. The AI is confident about everything! Checking again…";
     $("choices").innerHTML = "";
     if (r.reason !== "blocked") setTimeout(loadTask, 3000);
     return;
   }
-  $("taskText").textContent = task.text;
-  $("choices").innerHTML = task.options.map(o => `<button data-o="${o}">${o}</button>`).join("");
+  $("taskTier").textContent = task.tier === "expert" ? "Expert question · you are the expert" : "Quick question";
+  $("taskContext").textContent = task.context;
+  $("taskText").textContent = task.question;
+  $("choices").innerHTML = task.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join("");
   shownAt = performance.now();
-  document.querySelectorAll("#choices button").forEach(b => b.onclick = () => answer(b.dataset.o));
+  document.querySelectorAll("#choices button").forEach(b => b.onclick = () => answer(task.options[b.dataset.i]));
 }
 
 async function answer(option) {
   document.querySelectorAll("#choices button").forEach(b => b.disabled = true);
   try {
-    const r = await api(`/api/tasks/${task.id}/answer`, {worker_id: worker.id, answer: option, elapsed_ms: Math.round(performance.now() - shownAt)});
+    const r = await api(`/api/tasks/${task.id}/answer`, {worker_id: worker.id, answer: option, elapsed_ms: Math.round(performance.now() - shownAt), signals: {...signals}});
+    signals.blur = signals.paste = signals.hidden = 0;
     worker = r.worker; renderWorker();
     $("receiptPanel").hidden = false;
     $("receipt").innerHTML = r.receipt
