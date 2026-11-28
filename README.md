@@ -53,7 +53,7 @@ prove a given task was paid without revealing the others.
 | | |
 |---|---|
 | Payment seen by the worker | 0.7 to 1.2 s |
-| Payment spendable | 10.5 to 13 s |
+| Payment spendable | 10.5 to 13.2 s |
 | Fee for a 1 KAS payout | 0.0022 KAS (0.22 %) |
 
 Example transaction: https://tn10.kaspa.stream/transactions/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
