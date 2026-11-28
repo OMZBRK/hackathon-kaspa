@@ -14,7 +14,7 @@
   <!-- Étape 0 : inscription -->
   <div class="panel" id="join" hidden>
     <h2>Where should we pay you?</h2>
-    <input type="text" id="address" placeholder="kaspatest:… (optional)">
+    <input type="text" id="address" aria-label="Kaspa testnet wallet address" placeholder="kaspatest:… (optional)" autocapitalize="off" autocorrect="off" spellcheck="false">
     <p class="small muted">No wallet? Leave it empty: we create a demo testnet wallet for you.</p>
     <button id="start" style="width:100%">Start earning</button>
     <p class="small" id="joinError" style="color:var(--bad)"></p>
@@ -24,11 +24,17 @@
     <!-- Solde dû : reçus signés hors chaîne -->
     <div class="panel">
       <h2>Your balance</h2>
-      <div class="big"><span id="owed">0</span> KAS <span class="small muted">owed · <span id="paid">0</span> KAS paid on-chain</span></div>
+      <div class="big"><span id="owed">0</span> KAS <span class="small muted">owed · <span id="paid">0</span> KAS sent on-chain</span></div>
       <div class="progress"><i id="bar" style="width:0"></i></div>
       <div class="small muted" id="rule"></div>
       <div class="small muted" id="me" style="margin-top:6px"></div>
     </div>
+
+    <div class="panel payment-panel" id="payoutPanel" hidden>
+      <h2 id="paymentTitle">Your Kaspa payments</h2>
+      <div id="payouts" aria-labelledby="paymentTitle"></div>
+    </div>
+    <div class="visually-hidden" role="status" id="paymentAnnouncement"></div>
 
     <!-- Tâche en cours -->
     <div class="panel" id="taskPanel">
@@ -42,11 +48,6 @@
       <div class="mono" id="receipt"></div>
     </div>
 
-    <div class="panel" id="payoutPanel" hidden>
-      <h2>Your Kaspa payments</h2>
-      <div id="payouts"></div>
-    </div>
-
     <details class="panel" id="keyPanel" hidden>
       <summary class="small muted">Your demo wallet key (testnet only)</summary>
       <div class="mono" id="key" style="margin-top:8px"></div>
@@ -58,7 +59,9 @@
 const $ = id => document.getElementById(id);
 const kas = s => (s / 1e8).toLocaleString("en", {maximumFractionDigits: 4});
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let info, worker, task, shownAt, payouts = {};
+let info, worker, task, shownAt;
+const payouts = new Map();
+let payoutRevision = 0;
 // Signaux de comportement (complément, pas une preuve) : quitter l'onglet, coller du texte.
 const signals = {blur: 0, paste: 0, hidden: 0};
 window.addEventListener("blur", () => signals.blur++);
@@ -77,18 +80,65 @@ function renderWorker() {
   $("bar").style.width = Math.min(100, 100 * worker.owed_sompi / info.payout_threshold_sompi) + "%";
   $("rule").textContent = `${kas(info.reward_sompi)} testnet KAS per answer · paid on-chain automatically at ${kas(info.payout_threshold_sompi)} KAS`;
   $("me").innerHTML = `<span class="mono">${esc(worker.address)}</span><br>reliability score ${Math.round(worker.reliability * 100)}% · ${worker.answered} answers${worker.expert ? " · proven expert" : ""}`;
-  worker.payouts.forEach(p => payouts[p.txid] = p);
+  worker.payouts.forEach(p => {
+    if (!payouts.has(p.txid)) payouts.set(p.txid, p);
+  });
   renderPayouts();
 }
 
+const PAYOUT_STEPS = [
+  {label: "Sent", detail: "Broadcast to Kaspa"},
+  {label: "Pending", detail: "Received by your wallet"},
+  {label: "Mature", detail: "Spendable"},
+];
+const PAYOUT_STATES = {
+  submitted: {step: 0, label: "Sent", detail: "Waiting for your wallet to receive the payment."},
+  pending: {step: 1, label: "Pending", detail: "Received by your wallet. Waiting until it is spendable."},
+  mature: {step: 2, label: "Mature", detail: "Your payment is now spendable."},
+  reorg: {step: -1, label: "Checking again", detail: "The network is rechecking this payment."},
+};
+
+function stepTime(index, payout) {
+  const elapsed = [null, payout.pending_after_s, payout.mature_after_s][index];
+  return Number.isFinite(elapsed) && elapsed >= 0 ? `${elapsed} s` : "";
+}
+
 function renderPayouts() {
-  const list = Object.values(payouts).sort((a, b) => b.submitted_at - a.submitted_at);
+  const list = [...payouts.values()].sort((a, b) => b.submitted_at - a.submitted_at);
   $("payoutPanel").hidden = !list.length;
-  $("payouts").innerHTML = list.map(p => `<div class="payout">
-    <div class="row"><b>+${kas(p.amount_sompi)} KAS</b><span class="pill ${p.status}">${p.status === "mature" ? "spendable" : p.status === "pending" ? "received, maturing…" : "sent…"}</span></div>
-    <div class="small muted">seen after ${p.pending_after_s ?? "…"} s · spendable after ${p.mature_after_s ?? "…"} s</div>
-    <div class="small muted">Merkle root of ${p.task_ids.length} receipt(s) in the transaction payload</div>
-    <div class="mono"><a href="${p.explorer}" target="_blank">view transaction</a></div></div>`).join("");
+  const cards = list.map(p => {
+    const state = PAYOUT_STATES[p.status] || PAYOUT_STATES.submitted;
+    const steps = PAYOUT_STEPS.map(({label, detail}, i) => {
+      const current = i === state.step;
+      const reached = i <= state.step;
+      const time = reached ? stepTime(i, p) : "";
+      return `<li class="${reached ? "reached" : ""}" ${current ? 'aria-current="step"' : ""}>
+        <b>${label}</b><span>${detail}</span>${time ? `<strong>${time}</strong>` : ""}
+      </li>`;
+    }).join("");
+    return `<article class="payout payout-card ${esc(p.status)}">
+      <div class="row"><strong class="payout-amount">+${kas(p.amount_sompi)} KAS</strong>
+        <span class="pill ${esc(p.status)}">${state.label}</span></div>
+      <p class="payout-message">${state.detail}</p>
+      <ol class="payout-steps" aria-label="Payment progress">${steps}</ol>
+      <p class="small muted">The transaction contains the Merkle root of ${p.task_ids.length} signed receipt(s).</p>
+      <a class="small" href="${esc(p.explorer)}" target="_blank" rel="noopener">View on Kaspa Explorer</a>
+    </article>`;
+  }).join("");
+  if ($("payouts").innerHTML !== cards) $("payouts").innerHTML = cards;
+}
+
+async function refreshWorker() {
+  const revision = payoutRevision;
+  try {
+    const current = (await api(`/api/workers/${worker.id}`)).worker;
+    if (revision !== payoutRevision) return;
+    worker = current;
+    worker.payouts.forEach(p => payouts.set(p.txid, p));
+    renderWorker();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 async function loadTask() {
@@ -126,12 +176,23 @@ async function answer(option) {
 async function enter() {
   $("join").hidden = true; $("work").hidden = false;
   renderWorker(); loadTask();
-  new EventSource("/api/events").onmessage = async e => {
+  const stream = new EventSource("/api/events");
+  stream.onopen = refreshWorker;
+  stream.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.event === "payout" && m.payout.worker_id === worker.id) {
-      payouts[m.payout.txid] = m.payout; renderPayouts();
-      worker = (await api(`/api/workers/${worker.id}`)).worker; renderWorker();
+    if (m.event !== "payout" || m.payout.worker_id !== worker.id) return;
+    const payout = m.payout;
+    const isNew = !payouts.has(payout.txid);
+    const changed = payouts.get(payout.txid)?.status !== payout.status;
+    payoutRevision++;
+    payouts.set(payout.txid, payout);
+    renderPayouts();
+    if (changed) {
+      const state = PAYOUT_STATES[payout.status];
+      if (state) $("paymentAnnouncement").textContent = `${kas(payout.amount_sompi)} KAS. ${state.detail}`;
     }
+    if (isNew) $("payoutPanel").scrollIntoView({block: "start"});
+    refreshWorker();
   };
 }
 
