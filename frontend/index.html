@@ -77,7 +77,8 @@ function renderStats(s) {
   const cells = [
     [s.tasks, "tasks"], [s.ai_only, "answered by AI alone"],
     [s.sent_to_humans, "sent to humans"], [s.resolved_by_humans, "resolved by humans"],
-    [s.human_answers, "human answers"], [kas(s.paid_sompi) + " KAS", "paid on-chain"],
+    [s.cost_per_verified_answer_sompi == null ? "—" : kas(s.cost_per_verified_answer_sompi) + " KAS", "cost per human-verified answer"],
+    [kas(s.paid_sompi) + " KAS", "paid on-chain"],
     [kas(s.owed_sompi) + " KAS", "owed (signed receipts)"], [s.payouts, "transactions"],
   ];
   $("stats").innerHTML = cells.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
