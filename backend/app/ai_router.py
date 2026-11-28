@@ -40,9 +40,11 @@ log = logging.getLogger("pohw.ai")
 LABELS = ["positive", "negative", "neutral"]
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-MODEL_A = os.getenv("GEMINI_MODEL_A", "gemini-2.5-flash-lite").strip()
-MODEL_B = os.getenv("GEMINI_MODEL_B", "gemini-2.5-flash").strip()
-MODEL_ARBITER = os.getenv("GEMINI_MODEL_ARBITER", "gemini-2.5-flash").strip()
+# Modèles actuels (nov. 2026). Les gemini-2.5 répondent 404 aux NOUVELLES clés (« no longer available
+# to new users ») : ne pas les utiliser avec une clé créée aujourd'hui.
+MODEL_A = os.getenv("GEMINI_MODEL_A", "gemini-3.1-flash-lite").strip()
+MODEL_B = os.getenv("GEMINI_MODEL_B", "gemini-3.5-flash-lite").strip()
+MODEL_ARBITER = os.getenv("GEMINI_MODEL_ARBITER", "gemini-3.8-flash").strip()
 ARBITER_MIN_CONF = float(os.getenv("ARBITER_MIN_CONF", "0.8"))
 TIMEOUT_S = float(os.getenv("GEMINI_TIMEOUT_S", "10"))
 _URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -61,8 +63,11 @@ def _post(model: str, prompt: str) -> str:
                        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}).encode()
     req = urllib.request.Request(_URL.format(model=model), data=body, method="POST",
                                  headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-        data = json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:      # message de Google lisible dans les logs (404 modèle, 429 quota...)
+        raise RuntimeError(f"Gemini {model}: HTTP {e.code} {e.read()[:200]!r}") from None
     return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
