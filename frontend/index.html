@@ -125,10 +125,12 @@ function renderStats(s) {
     <span class="small muted">${t("tier", {n})} · ${t(n < 2 ? "ai_only" : "humans")}</span>
     <b>${st.tasks ? Math.round(100 * st.tasks / s.tasks) : 0} %</b>
     <span>${t("stage_" + n)}</span><span class="small muted">${t("resolved", {a: st.resolved, b: st.tasks})}</span></div>`).join("");
+  const paidAnswers = Object.values(payouts).reduce((n, p) => n + p.task_ids.length, 0);
   const cells = [
     [kas(s.owed_sompi) + " KAS", "m_owed"], [kas(s.paid_sompi) + " KAS", "m_paid"],
     [kas(s.fees_sompi) + " KAS", "m_fees"],
-    [s.cost_per_verified_answer_sompi == null ? "—" : kas(s.cost_per_verified_answer_sompi) + " KAS", "m_cost"],
+    // Coût réel d'une réponse humaine payée : (payé + frais) / nombre de reçus réglés on-chain.
+    [paidAnswers ? kas((s.paid_sompi + s.fees_sompi) / paidAnswers) + " KAS" : "—", "m_cost"],
     [s.payouts, "m_tx"], [s.workers, "m_people"], [s.llm_suspects, "m_flagged"], [s.tasks, "m_tasks"],
   ];
   $("stats").innerHTML = cells.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${t(l)}</span></div>`).join("");
