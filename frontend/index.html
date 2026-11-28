@@ -5,76 +5,113 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proof of Human Work</title>
 <link rel="stylesheet" href="app.css">
+<script src="ui.js"></script>
 </head>
 <body>
-<header>
-  <h1>Proof of Human Work</h1>
-  <span class="tag">AI does the work. When it doubts, real humans answer, paid in seconds on Kaspa.</span>
+<a class="skip-link" href="#main" data-i18n="skip">Skip to main content</a>
+<header class="top">
+  <div>
+    <h1>Proof of Human Work</h1>
+    <p class="tag" data-i18n="tagline"></p>
+  </div>
+  <nav id="toolbar" class="toolbar"></nav>
 </header>
 
-<div class="grid">
-  <div>
-    <div class="panel">
-      <h2>1. Submit a batch (one review per line)</h2>
-      <textarea id="texts" placeholder="Paste customer reviews here…"></textarea>
-      <div class="row" style="margin-top:8px">
-        <button id="run">Run AI router</button>
-        <button id="seed" class="ghost">Load demo batch</button>
-        <span class="muted small" id="routerInfo"></span>
-      </div>
+<main id="main">
+  <!-- Le principe, en trois étapes -->
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle" data-i18n="how_title"></h2>
+    <ol class="how-steps">
+      <li><b data-i18n="how_1_t"></b><span data-i18n="how_1_d"></span></li>
+      <li><b data-i18n="how_2_t"></b><span data-i18n="how_2_d"></span></li>
+      <li><b data-i18n="how_3_t"></b><span data-i18n="how_3_d"></span></li>
+    </ol>
+  </section>
+
+  <div class="grid">
+    <div>
+      <section class="panel" aria-labelledby="submitTitle">
+        <h2 id="submitTitle" data-i18n="submit_title"></h2>
+        <label for="texts" data-i18n="submit_label"></label>
+        <textarea id="texts" data-i18n-ph="submit_ph"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="run" data-i18n="run"></button>
+          <button type="button" id="seed" class="ghost" data-i18n="seed"></button>
+          <span class="muted small" id="routerInfo"></span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="cascadeTitle">
+        <h2 id="cascadeTitle" data-i18n="cascade_title"></h2>
+        <p class="muted small" data-i18n="cascade_help" style="margin:-6px 0 10px"></p>
+        <div class="stages" id="stages"></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="cascadeTitle">
+          <table>
+            <caption class="visually-hidden" data-i18n="tasks_caption"></caption>
+            <thead><tr>
+              <th scope="col" data-i18n="th_task"></th><th scope="col" data-i18n="th_a"></th>
+              <th scope="col" data-i18n="th_b"></th><th scope="col" data-i18n="th_stop"></th>
+              <th scope="col" data-i18n="th_final"></th></tr></thead>
+            <tbody id="tasks"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
-    <div class="panel">
-      <h2>2. The cascade: each task stops at the cheapest reliable tier</h2>
-      <div class="stages" id="stages"></div>
-      <div class="stats" id="stats"></div>
-      <table style="margin-top:12px">
-        <thead><tr><th>Task</th><th>Model A</th><th>Model B</th><th>Stopped at</th><th>Final answer</th></tr></thead>
-        <tbody id="tasks"><tr><td colspan="5" class="muted">No tasks yet.</td></tr></tbody>
-      </table>
+    <div>
+      <section class="panel" aria-labelledby="qrTitle">
+        <h2 id="qrTitle" data-i18n="qr_title"></h2>
+        <img class="qr" src="/qr.svg" alt="" data-i18n-alt="qr_alt">
+        <p class="small muted center" data-i18n="qr_help"></p>
+        <p class="small center"><a id="workerUrl" class="mono" href="/worker.html" target="_blank" rel="noopener">/worker.html</a></p>
+      </section>
+
+      <section class="panel" aria-labelledby="payTitle">
+        <h2 id="payTitle" data-i18n="pay_title"></h2>
+        <ol class="pay-steps">
+          <li data-i18n="pay_1"></li><li data-i18n="pay_2"></li><li data-i18n="pay_3"></li><li data-i18n="pay_4"></li>
+        </ol>
+        <p class="small muted" data-i18n="pay_note"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="moneyTitle">
+        <h2 id="moneyTitle" data-i18n="money_title"></h2>
+        <div class="stats" id="stats"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="payoutsTitle">
+        <h2 id="payoutsTitle" data-i18n="payouts_title"></h2>
+        <div id="payouts" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="peopleTitle">
+        <h2 id="peopleTitle" data-i18n="people_title"></h2>
+        <div id="humans"></div>
+        <p class="small muted" data-i18n="people_help"></p>
+      </section>
+
+      <details class="panel">
+        <summary data-i18n="tech_title"></summary>
+        <h3 data-i18n="treasury"></h3>
+        <div id="offline" class="warnbox" hidden data-i18n="offline"></div>
+        <div class="mono" id="treasury"></div>
+        <p class="small muted" id="economy"></p>
+        <h3 data-i18n="kip9_title"></h3>
+        <table>
+          <caption class="visually-hidden" data-i18n="kip9_caption"></caption>
+          <thead><tr><th scope="col" data-i18n="th_out"></th><th scope="col" data-i18n="th_mass"></th><th scope="col" data-i18n="th_ok"></th></tr></thead>
+          <tbody id="kip9"></tbody>
+        </table>
+        <p class="small muted" data-i18n="kip9_help"></p>
+      </details>
     </div>
   </div>
-
-  <div>
-    <div class="panel">
-      <h2>3. Humans join by QR code</h2>
-      <img class="qr" src="/qr.svg" alt="QR code to the worker page">
-      <p class="small" style="text-align:center;margin:8px 0 0"><a id="workerUrl" class="mono" href="/worker.html" target="_blank">open worker page</a></p>
-    </div>
-
-    <div class="panel">
-      <h2>Humans · AI-copy detector (live)</h2>
-      <div id="humans"><span class="muted small">Nobody yet. Scan the QR code.</span></div>
-      <p class="small muted" style="margin:8px 0 0">One evidence score per worker (sequential test): memory traps, hidden decoys,
-        knowledge traps and capped behaviour signals. Flagged accounts keep answering, but their votes are ignored and
-        their earnings are held.</p>
-    </div>
-
-    <div class="panel">
-      <h2>Kaspa treasury</h2>
-      <div id="offline" class="warnbox" hidden>Off-chain mode: no treasury key, no payment is sent.</div>
-      <div class="mono" id="treasury"></div>
-      <p class="small muted" id="economy" style="margin:8px 0 0"></p>
-    </div>
-
-    <div class="panel">
-      <h2>On-chain payouts (live)</h2>
-      <div id="payouts"><span class="muted small">No payout yet.</span></div>
-    </div>
-
-    <div class="panel">
-      <h2>Why batched payouts: KIP-9 storage mass</h2>
-      <table><thead><tr><th>Output</th><th>Storage mass</th><th></th></tr></thead><tbody id="kip9"></tbody></table>
-      <p class="small muted" style="margin:8px 0 0">Computed by the SDK (<span class="mono">calculate_storage_mass</span>). An output must stay under the standard mass limit, so we sign an off-chain receipt per task and settle once per worker.</p>
-    </div>
-  </div>
-</div>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
-const kas = s => (s / 1e8).toLocaleString("en", {maximumFractionDigits: 4});
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let info = null, payouts = {};
+let info = null, payouts = {}, lastTasks = [], lastStats = null, lastWorkers = [], lastPayoutsHtml = "";
 
 async function api(path, body) {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
@@ -83,85 +120,96 @@ async function api(path, body) {
 }
 
 function renderStats(s) {
+  // Une case par étage de la cascade : part des tâches qui s'y sont arrêtées.
   $("stages").innerHTML = Object.entries(s.by_stage).map(([n, st]) => `<div class="stage s${n}">
-    <span class="small muted">Tier ${n}</span><b>${st.tasks ? Math.round(100 * st.tasks / s.tasks) : 0}%</b>
-    <span>${st.name}</span><span class="small muted">${st.resolved}/${st.tasks} resolved</span></div>`).join("");
+    <span class="small muted">${t("tier", {n})} · ${t(n < 2 ? "ai_only" : "humans")}</span>
+    <b>${st.tasks ? Math.round(100 * st.tasks / s.tasks) : 0} %</b>
+    <span>${t("stage_" + n)}</span><span class="small muted">${t("resolved", {a: st.resolved, b: st.tasks})}</span></div>`).join("");
   const cells = [
-    [s.tasks, "tasks"], [s.workers, "humans connected"],
-    [s.cost_per_verified_answer_sompi == null ? "—" : kas(s.cost_per_verified_answer_sompi) + " KAS", "cost per human-verified answer"],
-    [s.llm_suspects, "flagged as LLM copiers"],
-    [kas(s.paid_sompi) + " KAS", "paid on-chain"], [kas(s.owed_sompi) + " KAS", "owed (signed receipts)"],
-    [s.payouts, "transactions"], [kas(s.fees_sompi) + " KAS", "network fees"],
+    [kas(s.owed_sompi) + " KAS", "m_owed"], [kas(s.paid_sompi) + " KAS", "m_paid"],
+    [kas(s.fees_sompi) + " KAS", "m_fees"],
+    [s.cost_per_verified_answer_sompi == null ? "—" : kas(s.cost_per_verified_answer_sompi) + " KAS", "m_cost"],
+    [s.payouts, "m_tx"], [s.workers, "m_people"], [s.llm_suspects, "m_flagged"], [s.tasks, "m_tasks"],
   ];
-  $("stats").innerHTML = cells.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("stats").innerHTML = cells.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${t(l)}</span></div>`).join("");
 }
 
 function renderTasks(tasks) {
-  if (!tasks.length) return;
-  $("tasks").innerHTML = tasks.map(t => {
-    const need = t.status === "needs_human";
-    const stage = need ? `<span class="pill human">→ ${t.tier === "expert" ? "experts" : "crowd"} (${t.answers.length}/${info.humans_per_task})</span>`
-      : `<span class="pill ${t.stage >= 2 ? "done" : "ai"}">tier ${t.stage}${t.stage >= 2 ? " · human verified" : ""}</span>`;
-    const fin = t.final ? `${esc(t.final.answer)}${t.final.votes ? ` <span class="muted small">(${t.final.votes} vote${t.final.votes > 1 ? "s" : ""}, ${Math.round(t.final.agreement * 100)}%)</span>` : ""}` : "—";
-    const tag = t.source === "scripted" ? ' <span class="pill ai" title="Model answers are prepared in advance for this batch">scripted models</span>' : "";
-    return `<tr><td><b>${esc(t.question)}</b>${tag}<br><span class="muted">${esc(t.context)}</span>
-        ${t.ai_missing ? `<br><span class="small muted">AI is missing: ${esc(t.ai_missing)}</span>` : ""}
-        ${t.note ? `<br><span class="small muted">${esc(t.note)}</span>` : ""}</td>
-      <td>${esc(t.model_a ?? "—")}</td><td>${esc(t.model_b ?? "—")}</td><td>${stage}</td><td>${fin}</td></tr>`;
+  if (!tasks.length) { $("tasks").innerHTML = `<tr><td colspan="5" class="muted">${t("no_tasks")}</td></tr>`; return; }
+  $("tasks").innerHTML = tasks.map(tk => {
+    const need = tk.status === "needs_human";
+    const c = {a: tk.answers.length, b: info.humans_per_task};
+    const stage = need ? `<span class="pill human">${t(tk.tier === "expert" ? "wait_expert" : "wait_crowd", c)}</span>`
+      : `<span class="pill ${tk.stage >= 2 ? "done" : "ai"}">${t(tk.stage >= 2 ? "by_humans" : "by_ai", {n: tk.stage})}</span>`;
+    const fin = tk.final ? `${esc(tk.final.answer)}${tk.final.votes ? ` <span class="muted small">(${t("votes", {n: tk.final.votes, p: Math.round(tk.final.agreement * 100)})})</span>` : ""}` : "—";
+    const tag = tk.source === "scripted" ? ` <span class="pill ai" title="${t("scripted_title")}">${t("scripted")}</span>` : "";
+    return `<tr><th scope="row"><span lang="en">${esc(tk.question)}</span>${tag}<br><span class="muted ctx" lang="en">${esc(tk.context)}</span>
+        ${tk.ai_missing ? `<br><span class="small muted">${t("ai_missing", {x: `<span lang="en">${esc(tk.ai_missing)}</span>`})}</span>` : ""}
+        ${tk.note ? `<br><span class="small muted" lang="en">${esc(tk.note)}</span>` : ""}</th>
+      <td lang="en">${esc(tk.model_a ?? "—")}</td><td lang="en">${esc(tk.model_b ?? "—")}</td><td>${stage}</td><td lang="en">${fin}</td></tr>`;
   }).join("");
 }
 
 function renderPayouts() {
   const list = Object.values(payouts).sort((a, b) => b.submitted_at - a.submitted_at);
-  if (!list.length) return;
-  $("payouts").innerHTML = list.map(p => `<div class="payout">
-    <div class="row"><b>${kas(p.amount_sompi)} KAS</b> → worker ${esc(p.worker_id)}
-      <span class="pill ${p.status}">${p.status}</span></div>
-    <div class="small muted">seen by receiver: ${p.pending_after_s ?? "…"} s · spendable (mature): ${p.mature_after_s ?? "…"} s · fee ${kas(p.fee_sompi)} KAS · mass ${p.mass}</div>
-    <div class="mono">payload: ${esc(p.payload)}</div>
-    <div class="small muted">Merkle root of ${p.task_ids.length} signed receipt(s): each worker can prove their task was paid</div>
-    <div class="mono"><a href="${p.explorer}" target="_blank">${p.txid}</a></div>
+  if (!list.length) { $("payouts").innerHTML = `<span class="muted small">${t("payouts_empty")}</span>`; return; }
+  const html = list.map(p => `<div class="payout">
+    <div class="row"><b>${kas(p.amount_sompi)} KAS</b> ${t("to_worker", {w: esc(p.worker_id)})}
+      <span class="pill ${esc(p.status)}">${t("st_" + p.status)}</span></div>
+    <div class="small muted">${t("p_line", {a: p.pending_after_s ?? "…", b: p.mature_after_s ?? "…", f: kas(p.fee_sompi)})}</div>
+    <div class="small muted">${t("p_proof", {n: p.task_ids.length})}</div>
+    <details class="small"><summary>${t("payload")}</summary><div class="mono">${esc(p.payload)}</div></details>
+    <a class="small" href="${esc(p.explorer)}" target="_blank" rel="noopener">${t("p_link")}<span class="visually-hidden"> ${t("newtab")}</span></a>
   </div>`).join("");
+  if (html !== lastPayoutsHtml) { lastPayoutsHtml = html; $("payouts").innerHTML = html; }
 }
 
-const TRUST = {trusted: ["done", "trusted human"], new: ["ai", "new"], neutral: ["ai", "checking…"],
-               watch: ["human", "watch: more traps"], suspect: ["reorg", "suspected AI copy"]};
+const TRUST_CLASS = {trusted: "done", new: "ai", neutral: "ai", watch: "human", suspect: "reorg"};
 function renderHumans(workers) {
-  if (!workers.length) return;
-  // Jauge : score de preuves de -3 (humain) à +6 (copieur) ; seuils du test séquentiel en repères.
+  if (!workers.length) { $("humans").innerHTML = `<span class="muted small">${t("people_empty")}</span>`; return; }
+  // Jauge : score de preuves de -3 (humain) à +6 (copieur) ; repères aux deux seuils.
   const pos = v => Math.max(0, Math.min(100, (v + 3) / 9 * 100));
   $("humans").innerHTML = workers.map(w => {
-    const [cls, label] = TRUST[w.trust] || ["ai", w.trust];
+    const cls = TRUST_CLASS[w.trust] || "ai";
     const color = {done: "var(--good)", human: "var(--warn)", reorg: "var(--bad)"}[cls] || "var(--muted)";
+    const score = (w.evidence > 0 ? "+" : "") + w.evidence;
     return `<div class="payout">
-      <div class="row"><b>${esc(w.id)}</b><span class="pill ${cls}">${label}</span>
-        <span class="small muted">score ${w.evidence > 0 ? "+" : ""}${w.evidence}</span></div>
-      <div style="position:relative;height:8px;border-radius:4px;background:var(--line,#333);margin:6px 0">
-        <i style="position:absolute;left:0;top:0;bottom:0;width:${pos(w.evidence)}%;background:${color};border-radius:4px"></i>
-        <i style="position:absolute;left:${pos(2.3)}%;top:-2px;bottom:-2px;width:2px;background:var(--warn)"></i>
-        <i style="position:absolute;left:${pos(4.5)}%;top:-2px;bottom:-2px;width:2px;background:var(--bad)"></i></div>
-      <div class="small muted">traps ${w.traps_seen - w.traps_failed}/${w.traps_seen} passed · decoys ${w.decoy_hits}
-        ${w.trust === "suspect" ? ` · votes ignored · ${kas(w.withheld_sompi)} KAS held` : ""}</div></div>`;
+      <div class="row"><b>${esc(w.id)}</b><span class="pill ${cls}">${t("trust_" + w.trust)}</span>
+        <span class="small muted">${t("score", {x: score})}</span></div>
+      <div class="gauge" role="img" aria-label="${t("gauge", {x: score})}">
+        <i style="width:${pos(w.evidence)}%;background:${color}"></i>
+        <i class="mark" style="left:${pos(2.3)}%;background:var(--warn)"></i>
+        <i class="mark" style="left:${pos(4.5)}%;background:var(--bad)"></i></div>
+      <div class="small muted">${t("traps", {a: w.traps_seen - w.traps_failed, b: w.traps_seen})} · ${t("decoys", {n: w.decoy_hits})}
+        ${w.trust === "suspect" ? ` · ${t("held", {x: kas(w.withheld_sompi)})}` : ""}</div></div>`;
   }).join("");
 }
 
-async function refresh() {
-  info = await api("/api/info");
+function renderInfo() {
   $("offline").hidden = info.kaspa_enabled;
   $("workerUrl").href = info.worker_url; $("workerUrl").textContent = info.worker_url;
   if (info.kaspa_enabled) {
     const b = info.treasury_balance;
-    $("treasury").innerHTML = `${esc(info.treasury_address)}<br>${info.network} · mature ${kas(b.mature)} KAS · pending ${kas(b.pending)} · outgoing ${kas(b.outgoing)}`;
+    $("treasury").innerHTML = `${esc(info.treasury_address)}<br>${t("bal", {net: info.network, a: kas(b.mature), b: kas(b.pending), c: kas(b.outgoing)})}`;
   }
-  $("economy").textContent = `${kas(info.reward_sompi)} KAS per task · on-chain payout every ${kas(info.payout_threshold_sompi)} KAS · ${info.humans_per_task} human(s) per task`;
-  $("routerInfo").textContent = `AI sends a task to humans below ${Math.round(info.confidence_threshold * 100)}% confidence`;
-  $("kip9").innerHTML = info.kip9_storage_mass.map(r => `<tr><td>${r.kas} KAS</td><td>${r.storage_mass.toLocaleString("en")}</td>
-    <td>${r.standard ? '<span class="pill done">ok</span>' : '<span class="pill human">over limit (' + r.limit.toLocaleString("en") + ')</span>'}</td></tr>`).join("");
-  const t = await api("/api/tasks");
-  renderStats(t.stats); renderTasks(t.tasks);
-  renderHumans((await api("/api/workers")).workers);
+  $("economy").textContent = t("economy", {r: kas(info.reward_sompi), t: kas(info.payout_threshold_sompi), h: info.humans_per_task});
+  $("routerInfo").textContent = t("router_info", {p: Math.round(info.confidence_threshold * 100)});
+  $("kip9").innerHTML = info.kip9_storage_mass.map(r => `<tr><th scope="row">${num(r.kas)} KAS</th><td>${num(r.storage_mass)}</td>
+    <td>${r.standard ? `<span class="pill done">${t("ok")}</span>` : `<span class="pill human">${t("over", {l: num(r.limit)})}</span>`}</td></tr>`).join("");
+}
+
+function renderAll() {
+  if (!info) return;
+  renderInfo(); renderStats(lastStats); renderTasks(lastTasks); renderHumans(lastWorkers); renderPayouts();
+}
+
+async function refresh() {
+  info = await api("/api/info");
+  const tk = await api("/api/tasks");
+  lastStats = tk.stats; lastTasks = tk.tasks;
+  lastWorkers = (await api("/api/workers")).workers;
   (await api("/api/payouts")).payouts.forEach(p => payouts[p.txid] = p);
-  renderPayouts();
+  renderAll();
 }
 
 $("run").onclick = async () => {
@@ -170,6 +218,7 @@ $("run").onclick = async () => {
   await api("/api/batches", {texts}); $("texts").value = ""; refresh();
 };
 $("seed").onclick = async () => { await api("/api/demo/seed", {}); refresh(); };
+document.addEventListener("pohw:lang", renderAll);
 
 // Mises à jour en direct poussées par le serveur (Server-Sent Events).
 new EventSource("/api/events").onmessage = e => {
