@@ -12,7 +12,7 @@ Ce fichier sert à (1) savoir où on en est, (2) savoir qui fait quoi, (3) repre
 | Tableau KIP-9 via `calculate_storage_mass` | **Testé** (chiffres dans le README) |
 | Reçu signé hors chaîne + vérification | **Testé** (un reçu falsifié est rejeté) |
 | Routage IA → humain, gold questions, fiabilité, consensus | **Testé par l'API** |
-| Pages web (tableau de bord, page travailleur) | Servies par le serveur, **pas encore regardées dans un navigateur ni sur téléphone** |
+| Pages web (tableau de bord, page travailleur) | **Testées dans un navigateur** (y compris en taille mobile émulée) ; **pas encore sur un vrai téléphone via le QR code** |
 | Paiement on-chain avec payload | Code écrit, **PAS ENCORE TESTÉ avec de vrais fonds** : la trésorerie est vide. Il s'arrête bien sur « Insufficient funds ». |
 | Événements `pending` → `maturity` | Code écrit d'après la doc, **forme réelle des événements à confirmer** au premier vrai paiement |
 | Vrai modèle IA (Gemini) | **Pas fait** : `ai_router.py` est un classifieur de secours par lexique |
