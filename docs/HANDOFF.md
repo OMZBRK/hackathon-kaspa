@@ -207,7 +207,7 @@ Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
 |---|---|
 | Réponses humaines, consensus pondéré, golds, fiabilité, reçus signés, arbre de Merkle | **Réel**, testé |
 | Chiffres KIP-9 | **Réel**, calculés par le SDK |
-| Paiement on-chain, Pending → Mature | **Écrit, jamais exécuté** (trésorerie vide) |
+| Paiement on-chain, Pending → Mature, racine de Merkle dans le payload | **Réel, testé sur testnet-10 à 13h20** (voir mesures ci-dessous) |
 | Étage 0 | **Classifieur par lexique**, pas deux vrais modèles |
 | Étage 1 (arbitre, test d'inversion) | **N'existe pas** |
 | Réponses des modèles sur le lot préparé | **Écrites à l'avance** (étiquetées « scripted ») |
@@ -215,10 +215,19 @@ Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
 | Escalade automatique foule → experts, prix dynamique, échéances | **Pas faits** |
 | Expérience anti-LLM (bots, graphique) | **Pas faite** ; le comptage des pièges existe |
 
+### Mesures réelles sur testnet-10 (13h20, trésorerie financée à 500 KAS)
+- Paiement de 1 KAS avec payload Merkle : **frais 0,0022 KAS** (soit 0,22 %), masse 10 000.
+- **Pending vu en 0,1 à 0,9 s** après l'envoi ; **Mature en 11 à 13 s**.
+- Trois travailleurs payés à la suite sans attente : la monnaie rendue à la trésorerie est mature
+  immédiatement dans notre contexte. Le script `split_treasury.py` n'est donc pas nécessaire.
+- Exemple de transaction : https://explorer-tn10.kaspa.org/txs/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
+- Piège rencontré, à citer au jury (section 4 du MEGA PROMPT, « Kaspa est un domaine de niche ») : la doc du SDK
+  annonce `event["data"]["record"]`, le `UtxoProcessor` renvoie l'enregistrement directement dans `event["data"]`.
+
 ### Points du MEGA PROMPT à ne pas affirmer tels quels
-- « ~0,0001 KAS de frais par paiement » : non vérifié. Le testnet annonce 100 sompi/gramme, soit ~0,01 KAS
-  pour un paiement de 1 KAS. Donner le chiffre mesuré une fois le premier paiement fait.
+- « ~0,0001 KAS de frais par paiement » : **faux sur testnet, mesuré à 0,0022 KAS** pour 1 KAS payé. Dire
+  « about 0.002 KAS per payout on testnet, 0.2 % of a 1 KAS payment ». Le taux mainnet n'a pas été vérifié.
 - « Wallet créé dans le navigateur » : faux aujourd'hui (voir tableau).
 - « IDs de tâches dans le payload » (ancien brief) : remplacé par la racine de Merkle.
 - 6b et 6c : réponses attendues cohérentes avec le SDK (0,01 € en sortie directe n'est pas standard ;
-  maturité utilisateur = 100 DAA d'après la doc). Le délai réel de maturité reste à mesurer.
+  maturité utilisateur = 100 DAA d'après la doc). Délai de maturité mesuré : 11 à 13 s.
