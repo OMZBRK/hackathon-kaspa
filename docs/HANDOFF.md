@@ -36,6 +36,7 @@ Sans elle, leur serveur tourne en mode « hors chaîne » : tout marche sauf le 
 ```bash
 git clone https://github.com/OMZBRK/hackathon-kaspa
 cd hackathon-kaspa
+git checkout dev                # le travail en cours est sur dev, pas sur main
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux : source .venv/bin/activate
 pip install -r requirements.txt
@@ -45,9 +46,49 @@ python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 
 Puis http://localhost:8000 (client) et http://localhost:8000/worker.html (travailleur).
 
-**Git : chacun sur sa branche**, pour ne pas se marcher dessus : `git checkout -b front` (Clément),
-`git checkout -b ai` (Evann), puis `git push -u origin <branche>` et fusion dans `main`. Les fichiers
-sont séparés par personne, donc peu de conflits.
+### Branches et versions
+
+| Branche | Rôle | Qui pousse dessus |
+|---|---|---|
+| `main` | Uniquement ce qui est **stable et montrable**. C'est ce que voit le jury. | Personne directement : seulement des fusions depuis `dev` |
+| `dev` | Intégration : là où les parties se rejoignent | Fusions des branches personnelles |
+| `kaspa` | Paiements, SDK, API | Omar |
+| `front` | Pages web | Clément |
+| `ai` | Routeur IA, qualité | Evann |
+
+Au quotidien, sur sa propre branche :
+
+```bash
+git checkout front              # ou ai, ou kaspa
+git pull origin dev             # récupérer le travail des autres avant de commencer
+# ... travail, puis :
+git add -A
+git commit -m "ce que j'ai fait"
+git push
+```
+
+Quand une partie marche, on l'intègre dans `dev` :
+
+```bash
+git checkout dev
+git pull
+git merge --no-ff front         # ou ai, ou kaspa
+git push
+```
+
+Quand `dev` est stable et testé, on publie une version sur `main` avec un tag :
+
+```bash
+git checkout main
+git pull
+git merge --no-ff dev
+git tag -a v0.2.0 -m "ce que contient cette version"
+git push origin main --tags
+```
+
+Tags : `v0.1.0` = premier squelette (déjà posé). Monter le 2e chiffre à chaque version montrable
+(`v0.2.0`, `v0.3.0`…), le 3e pour une simple correction (`v0.2.1`). **`v1.0.0` = la version soumise sur Devpost.**
+Les fichiers sont séparés par personne, donc peu de conflits. En cas de conflit : ne pas forcer, prévenir l'autre.
 
 ## 4. Qui fait quoi
 
@@ -78,8 +119,8 @@ Un paiement (`payout`) contient : `txid`, `amount_sompi`, `task_ids`, `payload`,
 `status` (`submitted` → `pending` → `mature`), `pending_after_s`, `mature_after_s`, `explorer`.
 Montants en **sompi** : 1 KAS = 100 000 000 sompi.
 
-**Téléphones et QR code** : le téléphone doit pouvoir joindre le PC. Mettre l'IP locale du PC dans `.env`
-(`PUBLIC_URL=http://192.168.x.x:8000`). Si le wifi de l'école isole les appareils, utiliser un partage de
+**Téléphones et QR code** : le téléphone doit pouvoir joindre le PC. Le QR code utilise automatiquement
+l'IP locale du PC (l'URL est affichée sous le QR code) ; pour un tunnel, mettre `PUBLIC_URL=...` dans `.env`. Si le wifi de l'école isole les appareils, utiliser un partage de
 connexion depuis un téléphone, ou un tunnel. **À tester tôt, c'est le risque n°1 de la démo.**
 
 ### Evann — IA et qualité (`backend/app/ai_router.py`, `backend/app/quality.py`)
