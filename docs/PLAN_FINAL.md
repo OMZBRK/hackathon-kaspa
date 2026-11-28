@@ -1,8 +1,8 @@
-# Plan final — Proof of Human Work (point à 14h15)
+# Plan final — Proof of Human Work (point à 15h00)
 
 Soumission Devpost **avant 15h55**. Gel des fonctionnalités à **15h00**. Pitch à 16h10 (3 min + 2 min de questions, en anglais).
 
-Repo : https://github.com/OMZBRK/hackathon-kaspa — version publiée : **`v0.3.0` sur `main`** (identique à `dev`).
+Repo : https://github.com/OMZBRK/hackathon-kaspa — version publiée : **`v0.3.1` sur `main`** (identique à `dev`).
 
 ---
 
@@ -19,14 +19,16 @@ Les branches `front` et `security-ai` ont été fusionnées dans `dev` puis dans
 
 | Ça marche pour de vrai (testé) | Ça ne marche pas encore |
 |---|---|
-| QR code public, joignable en 4G | Cascade Gemini : **inactive, il manque la clé d'API** |
-| Tâche expert 6b servie en premier au juré | Étage 1 (arbitre) : affiche 0 % tant que la clé manque |
-| Reçu signé immédiat | Expérience anti-LLM (bots + graphique) : scripts présents, pas lancés |
-| Paiement KAS réel sur testnet-10 | Slides : pas commencées |
-| Pending en < 1 s, Mature en ~12 s, affichés en direct | Vidéo de secours : pas enregistrée |
-| Racine de Merkle des reçus dans le payload | Autotest de sécurité : ne démarre pas (paquet de test manquant) |
+| QR code public, joignable en 4G | Expérience anti-LLM (bots + graphique) : scripts présents, pas lancés |
+| Tâche expert 6b servie en premier au juré | Slides : à finir · vidéo de secours : c'est une reconstitution, à présenter comme telle |
+| Reçu signé immédiat | Test QR sur un vrai iPhone en 4G : pas encore confirmé |
+| Paiement KAS réel sur testnet-10 | Gemini renvoie parfois une erreur 503 (surcharge) : la tâche part alors chez les humains |
+| Pending en < 1 s, Mature en ~12 s, affichés en direct | |
+| Racine de Merkle des reçus dans le payload | |
 | Gold questions, fiabilité, consensus pondéré | |
-| Jeton par travailleur, bouton leurre anti-bot | |
+| Jeton par travailleur, bouton leurre, pièges de mémoire, score séquentiel | |
+| **Vraie cascade Gemini** (2 modèles + arbitre), clé en place sur le PC de démo depuis 14h52 | |
+| Autotests IA et sécurité : passent tous les deux | |
 
 **Adresse de la démo :** `http://91.134.136.120:8080/worker.html` (tunnel vers le PC d'Omar).
 **Un seul serveur paie : celui d'Omar.** Ne lancez pas de paiements depuis vos PC.
@@ -115,7 +117,11 @@ Le jury peut demander « qu'est-ce qui est réel ? ». Réponse exacte, à tenir
 | Réponses humaines, consensus, golds, score de fiabilité | Oui |
 | Chiffres KIP-9 | Oui, calculés par le SDK |
 | Détection du bouton leurre et comptage des pièges | Oui |
-| Étages 0 et 1 de la cascade | **Seulement si la clé Gemini est en place** ; sinon classifieur par mots-clés |
+| Étages 0 et 1 de la cascade | Oui : 2 modèles Gemini + arbitre avec test d'inversion. Si Gemini est indisponible (503), repli affiché « lexicon-baseline » et envoi aux humains |
+| Détecteur : pièges de mémoire, leurre, score séquentiel, vote invisible | Oui, testé par autotest |
+| Taux du détecteur (95 % / 75 %) | **Hypothèses**, tant que l'expérience des bots n'est pas faite |
+| Les 3 modèles sont de la même famille (Gemini) | Vrai, donc angles morts partagés ; configurable dans `.env` |
+| Vidéo de secours | **Reconstitution** à partir d'un paiement mesuré, pas un enregistrement |
 | Réponses des modèles sur le lot préparé | **Non**, écrites à l'avance (étiquetées « scripted models ») |
 | Wallet du juré | Créé par notre serveur, pas dans son navigateur |
 | Escalade automatique foule → experts, prix dynamique, échéances | **Non**, pas faits |
