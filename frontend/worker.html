@@ -12,6 +12,7 @@
   .hp { position: absolute !important; left: -10000px !important; width: 1px; height: 1px; overflow: hidden;
         opacity: 0; pointer-events: none; }
   #flash { display: block; width: 100%; max-width: 360px; margin: 8px auto; border-radius: 8px; image-rendering: pixelated; }
+  #flash[hidden] { display: none; }  /* sinon "display: block" ci-dessus annule l attribut hidden */
 </style>
 </head>
 <body>
