@@ -220,7 +220,7 @@ Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
 - **Pending vu en 0,1 à 0,9 s** après l'envoi ; **Mature en 11 à 13 s**.
 - Trois travailleurs payés à la suite sans attente : la monnaie rendue à la trésorerie est mature
   immédiatement dans notre contexte. Le script `split_treasury.py` n'est donc pas nécessaire.
-- Exemple de transaction : https://explorer-tn10.kaspa.org/txs/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
+- Exemple de transaction : https://tn10.kaspa.stream/transactions/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
 - Piège rencontré, à citer au jury (section 4 du MEGA PROMPT, « Kaspa est un domaine de niche ») : la doc du SDK
   annonce `event["data"]["record"]`, le `UtxoProcessor` renvoie l'enregistrement directement dans `event["data"]`.
 

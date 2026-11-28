@@ -26,6 +26,6 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
 DEMO_FIRST_TASK = os.getenv("DEMO_FIRST_TASK", "expert-6b").strip()
 PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
 
-EXPLORER_TX = "https://explorer-tn10.kaspa.org/txs/"
+EXPLORER_TX = "https://tn10.kaspa.stream/transactions/"  # explorer-tn10.kaspa.org était en panne le jour J
 FRONTEND_DIR = ROOT / "frontend"
 DEMO_TASKS_FILE = ROOT / "backend" / "demo_tasks.json"
