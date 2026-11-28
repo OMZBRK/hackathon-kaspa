@@ -228,3 +228,22 @@ Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
 - « IDs de tâches dans le payload » (ancien brief) : remplacé par la racine de Merkle.
 - 6b et 6c : réponses attendues cohérentes avec le SDK (0,01 € en sortie directe n'est pas standard ;
   maturité utilisateur = 100 DAA d'après la doc). Délai de maturité mesuré : 11 à 13 s.
+
+---
+
+## 9. QR code accessible en 4G : tunnel par le VPS (mis en place à 14h)
+
+Le serveur reste sur le PC d'Omar. Le VPS ne fait que relayer : `http://91.134.136.120:8080` → PC d'Omar.
+Dans `.env` : `PUBLIC_URL=http://91.134.136.120:8080` (le QR code utilise cette adresse).
+
+**Si le tunnel tombe** (PC en veille, wifi coupé), le relancer dans un terminal et laisser la fenêtre ouverte :
+
+    ssh -N -o ServerAliveInterval=15 -R 127.0.0.1:18000:127.0.0.1:8000 ubuntu@91.134.136.120
+
+**Revenir au wifi local** : retirer la ligne `PUBLIC_URL` du `.env` et redémarrer le serveur.
+
+**À FAIRE APRÈS LE PITCH : tout effacer sur le VPS** (3 éléments temporaires, rien d'autre n'a été touché) :
+
+    ssh ubuntu@91.134.136.120 "pkill -f '[p]ohw_relay.py'; rm -f /tmp/pohw_relay.py /tmp/pohw_relay.log; sudo ufw delete allow 8080/tcp"
+
+puis fermer le terminal du tunnel. Vérification : `sudo ufw status` ne doit plus lister 8080.
