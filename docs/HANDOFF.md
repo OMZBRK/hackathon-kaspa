@@ -169,3 +169,56 @@ Voir section 2. Ensuite : répétition de la démo complète avec un vrai télé
 Devpost : https://build-ai-on-kaspa.devpost.com/ — lien du repo + slides. Pitch 3 min + 2 min de questions, en anglais.
 Phrase clé face à KaspaStream : *"We don't use AI to check humans — we use humans to check AI."*
 Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
+
+---
+
+## 8. Mise à jour 13h : intégration du MEGA PROMPT (prioritaire sur le reste de ce fichier)
+
+### Ce qui a changé dans le code (branche `dev`)
+- **Tâches génériques** : une tâche a maintenant `context`, `question`, `options`, `tier` (`crowd` / `expert`),
+  `model_a`, `model_b`, `ai_missing`, `stage` (0 à 3), `source`. Plus de champ `text` ni `ai_label`.
+- **Lot préparé** : `backend/demo_tasks.json` (fichier d'Evann) est chargé par `POST /api/demo/seed`, en plus
+  de 8 avis passés dans le vrai routeur. Les corrections en texte libre (4a, 4b) ne sont pas chargées.
+- **Tâche du juré** : chaque nouveau travailleur reçoit d'abord `expert-6b` (réglage `DEMO_FIRST_TASK`).
+- **Démo : 1 tâche = 1 paiement** (`REWARD_KAS=1`, `PAYOUT_THRESHOLD_KAS=1`). Mettre à jour son `.env`.
+- **Experts par la preuve** : les tâches `expert` ne sont servies qu'aux travailleurs avec 2 golds et 70 % de fiabilité.
+- **Pièges** : les items `gold` + `trap` du JSON (aujourd'hui seulement `trap-6c`) entrent dans la rotation des
+  golds. Un travailleur qui rate 4 pièges sur ses 5 derniers est marqué `llm_suspect` et son vote pèse moitié moins.
+- **Racine de Merkle** : le payload est `pohw:2:{"w":…,"n":…,"root":…}`. Preuve d'un reçu :
+  `GET /api/payouts/{txid}/proof?leaf=<hash du reçu>`.
+- **Stats** : `stats.by_stage` (tâches et résolues par étage), `cost_per_verified_answer_sompi`, `llm_suspects`.
+- **Signaux navigateur** : `worker.html` envoie `signals: {blur, paste, hidden}` avec chaque réponse.
+
+### Evann : ce qu'il faut brancher
+- `ai_router.classify` peut renvoyer en plus `stage` (0 ou 1), `model_a`, `model_b`, `note` : le tableau de bord
+  les affiche. **Aujourd'hui l'étage 1 affiche 0 % parce qu'aucun arbitre n'existe.**
+- Pour ajouter des pièges : ajouter des items `"gold": true, "trap": true, "expected": …` dans `demo_tasks.json`.
+- L'expérience anti-LLM (3 profils, graphique) peut se faire entièrement par l'API : `POST /api/workers`,
+  `GET /api/workers/{id}/next`, `POST /api/tasks/{id}/answer`, puis `GET /api/workers` pour lire
+  `traps_seen`, `traps_failed`, `llm_suspect`, `signals` de chaque travailleur.
+
+### Clément : ce qui a bougé côté pages
+- `index.html` : bandeau des 4 étages, colonnes Model A / Model B, étiquette « scripted models ».
+- `worker.html` : affiche `context` + `question`, envoie les signaux. Vérifié seulement par l'API et par un
+  contrôle de syntaxe, **pas encore revu à l'écran depuis ces changements.**
+
+### Liste « réel / simulé » à ce stade (à tenir à jour jusqu'au pitch)
+| Élément | État |
+|---|---|
+| Réponses humaines, consensus pondéré, golds, fiabilité, reçus signés, arbre de Merkle | **Réel**, testé |
+| Chiffres KIP-9 | **Réel**, calculés par le SDK |
+| Paiement on-chain, Pending → Mature | **Écrit, jamais exécuté** (trésorerie vide) |
+| Étage 0 | **Classifieur par lexique**, pas deux vrais modèles |
+| Étage 1 (arbitre, test d'inversion) | **N'existe pas** |
+| Réponses des modèles sur le lot préparé | **Écrites à l'avance** (étiquetées « scripted ») |
+| Wallet du juré | **Créé par le serveur**, pas dans le navigateur. Le serveur ne garde pas la clé. |
+| Escalade automatique foule → experts, prix dynamique, échéances | **Pas faits** |
+| Expérience anti-LLM (bots, graphique) | **Pas faite** ; le comptage des pièges existe |
+
+### Points du MEGA PROMPT à ne pas affirmer tels quels
+- « ~0,0001 KAS de frais par paiement » : non vérifié. Le testnet annonce 100 sompi/gramme, soit ~0,01 KAS
+  pour un paiement de 1 KAS. Donner le chiffre mesuré une fois le premier paiement fait.
+- « Wallet créé dans le navigateur » : faux aujourd'hui (voir tableau).
+- « IDs de tâches dans le payload » (ancien brief) : remplacé par la racine de Merkle.
+- 6b et 6c : réponses attendues cohérentes avec le SDK (0,01 € en sortie directe n'est pas standard ;
+  maturité utilisateur = 100 DAA d'après la doc). Le délai réel de maturité reste à mesurer.
