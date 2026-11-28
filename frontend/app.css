@@ -46,3 +46,9 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
 .progress i { display: block; height: 100%; background: var(--kaspa); transition: width .3s; }
 .big { font-size: 26px; font-weight: 700; }
 input[type=text] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; }
+
+/* cascade : une case par étage */
+.stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.stage { background: var(--bg); border: 1px solid var(--line); border-top: 3px solid var(--muted); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
+.stage b { font-size: 22px; } .stage.s2 { border-top-color: var(--warn); } .stage.s3 { border-top-color: var(--kaspa); }
+.task #taskText { margin-top: 6px; }

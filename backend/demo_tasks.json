@@ -1,0 +1,112 @@
+[
+  {
+    "id": "pref-1a", "type": "preference", "tier": "crowd", "price_eur": 0.01, "est_seconds": 5,
+    "context": "Small bakery chatbot replying to: 'my order arrived late'",
+    "ai_missing": "How real customers feel - tone is a human preference",
+    "model_a": "Formal, long apology", "model_b": "Short, warm reply offering a free croissant",
+    "question": "Which reply would make you come back?", "options": ["A", "B"]
+  },
+  {
+    "id": "pref-1b", "type": "preference", "tier": "crowd", "price_eur": 0.01, "est_seconds": 8,
+    "context": "Onboarding text for a beginner crypto wallet",
+    "ai_missing": "What a real beginner understands - the AI knows all the jargon",
+    "model_a": "Explanation using 'UTXO' and 'seed phrase'", "model_b": "Explanation in plain words",
+    "question": "You're new to crypto. Which explanation do you actually understand?", "options": ["A", "B", "Neither"]
+  },
+  {
+    "id": "verif-2a", "type": "verification", "tier": "crowd", "price_eur": 0.01, "est_seconds": 5,
+    "context": "Extracting the total from a blurry handwritten receipt",
+    "ai_missing": "The digit is ambiguous in the pixels",
+    "model_a": "18.50 EUR", "model_b": "16.50 EUR",
+    "question": "Is the total 18.50 EUR?", "options": ["Yes", "No", "Can't read"]
+  },
+  {
+    "id": "verif-2b", "type": "verification", "tier": "crowd", "price_eur": 0.01, "est_seconds": 6,
+    "context": "Meeting summary claims 'client approved the budget'; transcript: 'Yeah, sounds good, let's see next week.'",
+    "ai_missing": "Human subtext - agreement or polite stalling?",
+    "model_a": "Approved", "model_b": "Not approved",
+    "question": "Does this sentence mean the client approved the budget?", "options": ["Yes", "No", "Unclear"]
+  },
+  {
+    "id": "mcq-3a", "type": "multiple_choice", "tier": "crowd", "price_eur": 0.01, "est_seconds": 6,
+    "context": "Classifying a game review: 'This update is so broken lol, the devs cooked.'",
+    "ai_missing": "Recent slang - 'cooked' can mean 'did great' or 'doomed'; 'broken' can mean overpowered",
+    "model_a": "Negative", "model_b": "Positive",
+    "question": "What does this player mean?", "options": ["Positive", "Negative", "Sarcastic", "Mixed"]
+  },
+  {
+    "id": "mcq-3b", "type": "multiple_choice", "tier": "crowd", "geo": "FR", "price_eur": 0.01, "est_seconds": 5,
+    "context": "Recipe app identifying a dish from a photo",
+    "ai_missing": "Local food culture - similar-looking potato gratins",
+    "model_a": "Tartiflette", "model_b": "Gratin dauphinois",
+    "question": "What dish is this?", "options": ["Tartiflette", "Gratin dauphinois", "Croziflette", "Other"]
+  },
+  {
+    "id": "fix-4a", "type": "short_correction", "tier": "crowd", "geo": "FR", "price_eur": 0.01, "est_seconds": 8,
+    "context": "Voice message transcript: '...changement a Kremlin Bissetre...'",
+    "ai_missing": "Local place names - low speech-recognition confidence on this word",
+    "model_a": "Kremlin Bissetre", "model_b": "Kremlin Bicetre",
+    "question": "Fix the station name in this transcript.", "answer_format": "short_text"
+  },
+  {
+    "id": "fix-4b", "type": "short_correction", "tier": "expert", "skill": "wolof_native", "price_eur": 0.10, "est_seconds": 20,
+    "context": "Translating a vaccination reminder into Wolof",
+    "ai_missing": "Training data in a low-resource language - 2 words uncertain",
+    "model_a": "(translation A)", "model_b": "(translation B)",
+    "question": "Native speaker: fix the highlighted words.", "answer_format": "short_text",
+    "note": "Slides only - do not invent Wolof text for the demo"
+  },
+  {
+    "id": "local-5a", "type": "local_knowledge", "tier": "crowd", "geo": "nearby", "price_eur": 0.02, "est_seconds": 10,
+    "context": "Travel assistant claims 'this shop is open on Sundays'",
+    "ai_missing": "The state of the world today - sources may be outdated",
+    "model_a": "Open on Sundays", "model_b": "Closed on Sundays",
+    "question": "Is this still true today?", "options": ["Yes", "No", "Don't know"]
+  },
+  {
+    "id": "local-5b", "type": "local_knowledge", "tier": "crowd", "geo": "FR", "price_eur": 0.01, "est_seconds": 5,
+    "context": "Budget planner estimates 'coffee on a Paris terrace is about 1.50 EUR'",
+    "ai_missing": "Lived experience - prices vary and online data ages",
+    "model_a": "1.50 EUR", "model_b": "3 EUR",
+    "question": "Is about 1.50 EUR realistic for a coffee on a Paris terrace?", "options": ["Too low", "About right", "Too high"]
+  },
+  {
+    "id": "expert-6a", "type": "niche_expertise", "tier": "expert", "skill": "julia", "price_eur": 0.30, "est_seconds": 45,
+    "context": "Agent building a real-time data pipeline in Julia",
+    "ai_missing": "Julia is a low-resource programming language for LLMs; business context matters",
+    "model_a": "Channels with @spawn tasks", "model_b": "Batch processing with DataFrames.jl",
+    "question": "Which architecture fits a real-time pipeline better?", "options": ["A", "B", "Depends"], "justification": "one_line"
+  },
+  {
+    "id": "expert-6b", "type": "niche_expertise", "tier": "expert", "skill": "kaspa", "price_eur": 0.20, "est_seconds": 10,
+    "context": "Our AI must write code paying 50 workers 1 cent each on Kaspa",
+    "ai_missing": "KIP-9 storage mass is recent and poorly documented",
+    "model_a": "One transaction with 50 outputs, fees are tiny", "model_b": "Batch payouts",
+    "question": "Since KIP-9, what's the right way to pay 50 workers 1 cent each?",
+    "options": ["One transaction with 50 tiny outputs", "Signed receipts off-chain + batched payouts above a threshold", "50 separate transactions with one tiny output each"],
+    "expected": "Signed receipts off-chain + batched payouts above a threshold",
+    "note": "Omar validates before demo. Suggested task for the juror."
+  },
+  {
+    "id": "trap-6c", "type": "niche_expertise", "tier": "expert", "skill": "kaspa", "gold": true, "trap": true, "price_eur": 0.20, "est_seconds": 8,
+    "context": "Kaspa wallet SDK default maturity",
+    "ai_missing": "Old @kaspa/wallet docs mentioned maturity over blue score 10; the current SDK uses 100 DAA for user tx and 1000 for coinbase",
+    "question": "By default, after how much DAA depth does the current Kaspa wallet SDK treat a user transaction as mature?",
+    "options": ["10", "100", "1000"], "expected": "100",
+    "note": "Test on your models first - a perfect trap if they answer 10"
+  },
+  {
+    "id": "rate-7a", "type": "rating", "tier": "crowd", "price_eur": 0.02, "est_seconds": 20,
+    "context": "AI summary adds a number that is not in the source text",
+    "ai_missing": "An independent judge - LLMs rate their own summaries higher",
+    "model_a": "Self-rated 5/5", "model_b": "Flips under the swap test",
+    "question": "How faithful is this summary to the text? (1-5)", "scale": [1, 5]
+  },
+  {
+    "id": "rate-7b", "type": "rating", "tier": "crowd", "lang": "fr", "price_eur": 0.01, "est_seconds": 8,
+    "context": "Startup generating French marketing messages",
+    "ai_missing": "A native speaker's ear - does it sound human?",
+    "model_a": "Rates own version high", "model_b": "Rates own version high",
+    "question": "Does this sound like a real person wrote it? (1-5)", "scale": [1, 5]
+  }
+]
