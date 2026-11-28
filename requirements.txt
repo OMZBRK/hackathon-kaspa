@@ -3,3 +3,4 @@ fastapi
 uvicorn[standard]
 segno
 python-dotenv
+httpx2  # tests seulement (backend.scripts.security_selftest)
