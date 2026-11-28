@@ -108,7 +108,7 @@ const I18N = {
     traps: "tests passed {a}/{b}", decoys: "hidden decoys clicked: {n}", held: "votes ignored, {x} KAS held",
 
     money_title: "Money", m_owed: "owed (signed receipts)", m_paid: "paid on Kaspa", m_fees: "network fees",
-    m_cost: "cost per human-verified answer", m_tx: "payments sent", m_people: "people connected", m_flagged: "suspected AI copiers", m_tasks: "tasks",
+    m_cost: "cost per paid human answer, fee included", m_tx: "payments sent", m_people: "people connected", m_flagged: "suspected AI copiers", m_tasks: "tasks",
 
     payouts_title: "Payments, live", payouts_empty: "No payment yet.",
     to_worker: "to worker {w}", st_submitted: "Sent", st_pending: "Received", st_mature: "Spendable", st_reorg: "Being rechecked",
@@ -245,7 +245,7 @@ const I18N = {
     traps: "contrôles réussis {a}/{b}", decoys: "leurres cachés cliqués : {n}", held: "votes ignorés, {x} KAS retenus",
 
     money_title: "L'argent", m_owed: "dû (reçus signés)", m_paid: "payé sur Kaspa", m_fees: "frais de réseau",
-    m_cost: "coût par réponse vérifiée par un humain", m_tx: "paiements envoyés", m_people: "personnes connectées", m_flagged: "copieurs d'IA présumés", m_tasks: "tâches",
+    m_cost: "coût par réponse humaine payée, frais compris", m_tx: "paiements envoyés", m_people: "personnes connectées", m_flagged: "copieurs d'IA présumés", m_tasks: "tâches",
 
     payouts_title: "Paiements en direct", payouts_empty: "Aucun paiement pour l'instant.",
     to_worker: "au travailleur {w}", st_submitted: "Envoyé", st_pending: "Reçu", st_mature: "Dépensable", st_reorg: "En revérification",

@@ -1,67 +1,116 @@
 # Proof of Human Work
 
-**AI does the work. When it doubts, it routes the task to real humans, paid in seconds on Kaspa.**
+**AI does the work. When it doubts, a real human answers, and gets paid on Kaspa in seconds.**
 
-Built for the *Build AI on Kaspa* hackathon (EPITA, 28 Nov 2026) by Evann, Omar and Clément.
+Built for *Build AI on Kaspa* (EPITA, 28 Nov 2026) by Evann Launez, Omar and Clément.
 
 > We don't use AI to check humans. We use humans to check AI.
 
-## How it works
+## What it does
 
-1. A developer submits a batch of tasks (here: customer reviews to classify).
-2. The AI answers **all** of them and scores its own confidence.
-3. Only the low-confidence tasks go to humans, who join by scanning a QR code.
-4. Each validated answer gives the worker a **signed off-chain receipt**, instantly.
-5. When a worker's balance reaches a threshold, **one on-chain Kaspa payment** settles all
-   their tasks, with the **task IDs in the transaction payload**.
-6. The worker's screen shows the payment going `pending` (seen) then `mature` (spendable).
+A trust router for AI builders. Each task stops at the cheapest tier that gives a reliable answer.
 
-Quality control: hidden gold questions, a per-worker reliability score, reliability-weighted
-consensus, and a minimum reading time.
+| Tier | Who answers | When it stops there |
+|---|---|---|
+| 0 | Two cheap AI models | They agree |
+| 1 | An AI referee, asked twice with the labels swapped | It is stable and confident |
+| 2 | A crowd of humans, votes weighted by measured reliability | Consensus |
+| 3 | Experts proven by test questions | Niche tasks |
 
-## Why this is designed for Kaspa
+Humans join by scanning a QR code. No app and no wallet needed.
 
-- **Native L1 payments**: no token, no smart contract, just KAS.
-- **KIP-9 aware settlement**: storage mass is inversely proportional to the output amount.
-  Measured with the SDK (`calculate_storage_mass`, testnet-10, standard limit 100 000):
+## How a worker gets paid
 
-  | Output | Storage mass | |
+1. They answer a short question.
+2. They get a **signed receipt** at once (off-chain).
+3. A **real KAS payment** is sent once their balance reaches a threshold.
+4. The payment shows as *received* in under a second and *spendable* about 12 seconds later.
+
+The transaction payload carries the **Merkle root of the receipts it settles**, so a worker can
+prove a given task was paid without revealing the others.
+
+## Why this is built natively for Kaspa
+
+- **Native L1 payments.** No token, no smart contract, just KAS.
+- **KIP-9 aware settlement.** Storage mass grows as outputs shrink. Measured with the SDK
+  (`calculate_storage_mass`, standard limit 100 000):
+
+  | Output | Storage mass | Standard? |
   |---|---|---|
-  | 0.01 KAS | 1 000 000 | over the limit |
-  | 0.1 KAS | 100 000 | at the limit |
-  | 0.2 KAS | 50 000 | ok |
-  | 1 KAS | ~10 000 | ok |
+  | 0.01 KAS | 1 000 000 | No |
+  | 0.1 KAS | 100 000 | At the limit |
+  | 0.2 KAS | 50 000 | Yes |
+  | 1 KAS | ~10 000 | Yes |
 
-  So we never send one tiny output per task: receipts are off-chain, settlement is batched
-  per worker. Ten 1-KAS outputs in one transaction also exceed the limit, which is why we
-  settle **per worker**, not in one big multi-worker transaction.
-- **Payload as proof of work**: the payment itself records which tasks it pays for.
-- **DAA maturity made visible**: `pending` then `maturity` events from `UtxoProcessor`.
+  One cent per transaction is therefore not possible as a standard transaction. Receipts are
+  off-chain and settlement is grouped **per worker**. Ten 1 KAS outputs in one transaction
+  also exceed the limit (100 011), which is why we do not batch many workers together.
+- **Payload as proof.** The payment records what it pays for.
+- **DAA maturity made visible.** `pending` then `maturity` events from `UtxoProcessor`.
+
+## Measured on testnet-10
+
+| | |
+|---|---|
+| Payment seen by the worker | 0.7 to 1.2 s |
+| Payment spendable | 10.5 to 13 s |
+| Fee for a 1 KAS payout | 0.0022 KAS (0.22 %) |
+
+Example transaction: https://tn10.kaspa.stream/transactions/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
+
+## Telling humans from AI copiers
+
+Workers may paste tasks into a chatbot. We detect it from their answers, not their behaviour.
+
+- **Memory traps.** A word is shown for 2.5 s as moving noise before the question. A screenshot shows only noise.
+- **Hidden decoy.** An answer invisible to a human but readable by a script.
+- **Gold questions** with known answers, mixed in with real tasks.
+- **Sequential evidence score.** A suspected copier keeps answering, but the vote no longer
+  counts and earnings are held, not confiscated.
+
+## What is real, what is not
+
+| | |
+|---|---|
+| Payouts, signed receipts, Merkle root, pending/mature tracking | Real, on testnet-10 |
+| Human answers, weighted consensus, gold questions, reliability | Real |
+| Tiers 0 and 1 | Real with a `GEMINI_API_KEY`. Without it, or when the API fails, a keyword baseline is used and labelled as such |
+| Model answers in the prepared batch (`backend/demo_tasks.json`) | Written in advance, labelled "prepared example" |
+| Detector rates (humans pass 95 % of traps, AI fails 75 %) | Assumptions, not yet measured |
+| Juror wallet | Generated by our server, key never stored. Not created in the browser |
+| Automatic crowd-to-expert escalation, dynamic pricing, deadlines | Not built |
+| Mainnet | Not tested |
+
+The MVP is custodial: one treasury, one server, state in memory. The roadmap is an escrow with
+Kaspa covenants.
 
 ## Run it
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate            # Windows   (macOS/Linux: source .venv/bin/activate)
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python -m backend.scripts.make_wallet     # creates .env with a testnet treasury key, prints its address
-# fund that address with testnet KAS, then:
-python -m backend.scripts.send_test       # one real payment + raw pending/maturity events
+python -m backend.scripts.make_wallet     # creates .env with a testnet treasury key
+# fund the printed address with testnet KAS, optionally add GEMINI_API_KEY to .env, then:
 python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Open http://localhost:8000 (client dashboard). Workers open `/worker.html` (QR code on the dashboard).
-Without a treasury key the server still runs in **off-chain mode** (no payment), useful for UI and AI work.
+Open http://localhost:8000 for the dashboard. Workers open `/worker.html` through the QR code.
+Without a treasury key the server runs off-chain, with no payment.
+
+Self-tests: `python -m backend.scripts.ai_selftest` and `python -m backend.scripts.security_selftest`
+(the second expects the default sign-up limit of 8 per minute).
 
 ## Layout
 
-| Path | What | Owner |
-|---|---|---|
-| `backend/app/kaspa_pay.py` | Kaspa SDK: node connection, receipts, batched payout with payload, pending/maturity tracking, KIP-9 table | Omar |
-| `backend/app/ai_router.py` | AI answer + confidence (currently a lexicon baseline, to be replaced by the real model) | Evann |
-| `backend/app/quality.py` | Gold questions, reliability score, weighted consensus, anti-bot | Evann |
-| `backend/app/main.py` | HTTP API, task flow, live events (SSE) | Omar |
-| `frontend/` | Client dashboard and mobile worker page (plain HTML/JS, no build step) | Clément |
-| `docs/HANDOFF.md` | Team notes (French): status, who does what, how to resume on another PC | all |
+| Path | What |
+|---|---|
+| `backend/app/kaspa_pay.py` | Kaspa SDK: node connection, receipts, payout with payload, pending/mature tracking |
+| `backend/app/merkle.py` | Merkle tree of receipts and inclusion proofs |
+| `backend/app/ai_router.py` | Tiers 0 and 1: two models, then a referee with a swap test |
+| `backend/app/security.py`, `quality.py` | Traps, decoy, evidence score, gold questions, consensus |
+| `backend/app/main.py` | HTTP API, task flow, live events |
+| `frontend/` | Dashboard and mobile worker page, light/dark, French/English |
+| `docs/HOW_IT_WORKS.md` | Plain-language walkthrough (French) |
 
-Stack: Python 3, official `kaspa` SDK 2.1.0, FastAPI. Network: Kaspa testnet-10.
+Stack: Python, official `kaspa` SDK 2.1.0, FastAPI, plain HTML/CSS/JS. Network: Kaspa testnet-10.
