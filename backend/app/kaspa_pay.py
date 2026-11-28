@@ -155,7 +155,12 @@ class KaspaPay:
     def _dispatch(self, event) -> None:
         try:
             etype = event.get("type")
-            record = (event.get("data") or {}).get("record") or {}
+            # Forme réelle observée sur testnet-10 (SDK 2.1.0) : l'enregistrement de transaction
+            # est directement dans event["data"] : {"id": txid, "value", "blockDaaScore",
+            # "data": {"type": "incoming", ...}}. La doc parle d'une clé "record" (cas du Wallet
+            # managé) : on accepte les deux.
+            data = event.get("data") or {}
+            record = data.get("record") or data
             self.raw_events.append({"t": time.time(), "event": json.loads(json.dumps(event, default=str))})
             txid = record.get("id")
             if txid and self.on_chain_event:
@@ -194,9 +199,9 @@ class KaspaPay:
         """Paie `amount_sompi` à `address` avec `payload` dans la transaction.
 
         Le Generator du SDK choisit les UTXO matures de la trésorerie, calcule masse et
-        frais, et rend la monnaie à la trésorerie. Les envois sont faits un par un (verrou) :
-        la monnaie rendue doit redevenir utilisable avant le paiement suivant, donc on
-        réessaie quelques secondes si les UTXO matures ne suffisent pas encore.
+        frais, et rend la monnaie à la trésorerie. Les envois sont faits un par un (verrou).
+        Mesuré sur testnet-10 : la monnaie rendue est mature immédiatement dans notre propre
+        contexte, donc les paiements s'enchaînent ; la boucle de réessai n'est qu'une sécurité.
         """
         await self.watch(address)
         async with self._send_lock:
