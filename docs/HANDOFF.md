@@ -4,32 +4,29 @@ Repo : https://github.com/OMZBRK/hackathon-kaspa — Deadline : Devpost avant **
 
 Ce fichier sert à (1) savoir où on en est, (2) savoir qui fait quoi, (3) reprendre sur un autre PC ou avec une autre IA.
 
-## 1. État actuel
+## 1. État à 13h45 (lire aussi la section 8, qui détaille tout)
 
 | Élément | État |
 |---|---|
-| Connexion testnet-10 (SDK Python `kaspa` 2.1.0) | **Testé, fonctionne** |
-| Tableau KIP-9 via `calculate_storage_mass` | **Testé** (chiffres dans le README) |
-| Reçu signé hors chaîne + vérification | **Testé** (un reçu falsifié est rejeté) |
-| Routage IA → humain, gold questions, fiabilité, consensus | **Testé par l'API** |
-| Pages web (tableau de bord, page travailleur) | **Testées dans un navigateur** (y compris en taille mobile émulée) ; **pas encore sur un vrai téléphone via le QR code** |
-| Paiement on-chain avec payload | Code écrit, **PAS ENCORE TESTÉ avec de vrais fonds** : la trésorerie est vide. Il s'arrête bien sur « Insufficient funds ». |
-| Événements `pending` → `maturity` | Code écrit d'après la doc, **forme réelle des événements à confirmer** au premier vrai paiement |
-| Vrai modèle IA (Gemini) | **Pas fait** : `ai_router.py` est un classifieur de secours par lexique |
+| Paiement on-chain testnet-10, Pending → Mature, racine de Merkle dans le payload | **Réel et testé** : vu en < 1 s, dépensable en 11 à 13 s, frais 0,0022 KAS |
+| Reçus signés, golds, pièges, fiabilité, consensus pondéré, experts par la preuve | **Réel et testé** |
+| Lot de démo (`backend/demo_tasks.json`) et tâche expert 6b servie en premier | **En place** |
+| Pages web (tableau de bord avec les 4 étages, page travailleur) | **Vérifiées dans un navigateur**, pas sur un vrai téléphone |
+| Étage 0 de la cascade | **Classifieur par lexique** : à remplacer par 2 vrais modèles (Evann) |
+| Étage 1 (arbitre, test d'inversion) | **N'existe pas** (Evann) |
+| Expérience anti-LLM, slides, vidéo de secours | **Pas commencés** |
 
-## 2. À faire tout de suite (Omar)
+## 2. Ce qu'il reste à chacun
 
-1. Poster l'adresse de trésorerie sur **#help-desk** pour recevoir des KAS de testnet (demander ~50 KAS).
-   L'adresse s'affiche avec `python -m backend.scripts.make_wallet`.
-2. Dès réception : `python -m backend.scripts.send_test`. Le script fait un vrai paiement de 1 KAS et
-   affiche les événements bruts `pending` / `maturity` avec leurs délais. **Noter les deux délais pour le pitch.**
-3. Si la forme des événements diffère de ce que suppose le code (`event["data"]["record"]["id"]` = id de
-   transaction), corriger `_dispatch` dans `backend/app/kaspa_pay.py`.
-4. Vérifier que le lien explorateur s'ouvre (`EXPLORER_TX` dans `backend/app/config.py`) et que le payload y est lisible.
+- **Evann** (branche `ai`) : étages 0 et 1 dans `backend/app/ai_router.py` (contrat en tête du fichier),
+  pièges supplémentaires dans `backend/demo_tasks.json`, expérience anti-LLM par l'API. Voir section 8.
+- **Clément** (branche `front`) : test sur un vrai téléphone via le QR code, mise en valeur du passage
+  Pending → Mature sur `worker.html`, slides. Voir sections 4 et 8.
+- **Omar** (branche `kaspa`) : partie Kaspa terminée. Reste : répétition de la démo, réponses au jury.
 
-La clé privée de la trésorerie est dans `.env`, **qui n'est pas dans git**. Pour que Clément et Evann fassent
-de vrais paiements, leur envoyer la ligne `TREASURY_PRIVATE_KEY=...` en message privé (testnet uniquement).
-Sans elle, leur serveur tourne en mode « hors chaîne » : tout marche sauf le paiement.
+Pour faire de vrais paiements en local, il faut la ligne `TREASURY_PRIVATE_KEY=...` (demander à Omar en
+privé, testnet uniquement) dans son `.env`. Sans elle, le serveur tourne « hors chaîne » : tout marche sauf
+le paiement. **Un seul serveur doit payer pendant la démo : celui d'Omar.**
 
 ## 3. Installation (chaque membre)
 
@@ -231,3 +228,22 @@ Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
 - « IDs de tâches dans le payload » (ancien brief) : remplacé par la racine de Merkle.
 - 6b et 6c : réponses attendues cohérentes avec le SDK (0,01 € en sortie directe n'est pas standard ;
   maturité utilisateur = 100 DAA d'après la doc). Délai de maturité mesuré : 11 à 13 s.
+
+---
+
+## 9. QR code accessible en 4G : tunnel par le VPS (mis en place à 14h)
+
+Le serveur reste sur le PC d'Omar. Le VPS ne fait que relayer : `http://91.134.136.120:8080` → PC d'Omar.
+Dans `.env` : `PUBLIC_URL=http://91.134.136.120:8080` (le QR code utilise cette adresse).
+
+**Si le tunnel tombe** (PC en veille, wifi coupé), le relancer dans un terminal et laisser la fenêtre ouverte :
+
+    ssh -N -o ServerAliveInterval=15 -R 127.0.0.1:18000:127.0.0.1:8000 ubuntu@91.134.136.120
+
+**Revenir au wifi local** : retirer la ligne `PUBLIC_URL` du `.env` et redémarrer le serveur.
+
+**À FAIRE APRÈS LE PITCH : tout effacer sur le VPS** (3 éléments temporaires, rien d'autre n'a été touché) :
+
+    ssh ubuntu@91.134.136.120 "pkill -f '[p]ohw_relay.py'; rm -f /tmp/pohw_relay.py /tmp/pohw_relay.log; sudo ufw delete allow 8080/tcp"
+
+puis fermer le terminal du tunnel. Vérification : `sudo ufw status` ne doit plus lister 8080.
