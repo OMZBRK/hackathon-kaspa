@@ -38,7 +38,7 @@
     <div class="panel">
       <h2>3. Humans join by QR code</h2>
       <img class="qr" src="/qr.svg" alt="QR code to the worker page">
-      <p class="small muted" style="text-align:center;margin:8px 0 0"><a href="/worker.html" target="_blank">open worker page</a></p>
+      <p class="small" style="text-align:center;margin:8px 0 0"><a id="workerUrl" class="mono" href="/worker.html" target="_blank">open worker page</a></p>
     </div>
 
     <div class="panel">
@@ -111,6 +111,7 @@ function renderPayouts() {
 async function refresh() {
   info = await api("/api/info");
   $("offline").hidden = info.kaspa_enabled;
+  $("workerUrl").href = info.worker_url; $("workerUrl").textContent = info.worker_url;
   if (info.kaspa_enabled) {
     const b = info.treasury_balance;
     $("treasury").innerHTML = `${esc(info.treasury_address)}<br>${info.network} · mature ${kas(b.mature)} KAS · pending ${kas(b.pending)} · outgoing ${kas(b.outgoing)}`;

@@ -14,9 +14,11 @@ Parcours d'une tâche
 L'état est gardé en mémoire : redémarrer le serveur remet tout à zéro (suffisant pour la démo).
 """
 import asyncio
+import io
 import json
 import logging
 import secrets
+import socket
 import time
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -118,8 +120,9 @@ def stats() -> dict:
 
 
 @app.get("/api/info")
-async def info():
+async def info(request: Request):
     return {
+        "worker_url": worker_url(request),
         "kaspa_enabled": kaspa is not None,
         "network": config.NETWORK,
         "node_url": kaspa.node_url if kaspa else None,
@@ -367,14 +370,37 @@ async def events(request: Request):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+def lan_ip() -> str:
+    """Adresse IP locale du PC (celle que voit un téléphone sur le même wifi). Aucun paquet n'est envoyé."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def worker_url(request: Request) -> str:
+    """URL de la page travailleur à mettre dans le QR code.
+
+    Priorité : PUBLIC_URL du .env (tunnel, etc.). Sinon l'adresse de la requête, en remplaçant
+    localhost par l'IP locale du PC : un téléphone ne peut pas ouvrir "localhost".
+    """
+    if config.PUBLIC_URL:
+        return config.PUBLIC_URL + "/worker.html"
+    url = request.base_url
+    host = lan_ip() if url.hostname in ("localhost", "127.0.0.1") else url.hostname
+    port = f":{url.port}" if url.port else ""
+    return f"{url.scheme}://{host}{port}/worker.html"
+
+
 @app.get("/qr.svg")
 async def qr(request: Request):
-    """QR code vers la page travailleur. Définir PUBLIC_URL si les téléphones passent par une autre adresse."""
-    base = config.PUBLIC_URL or str(request.base_url).rstrip("/")
-    import io
     buf = io.BytesIO()
-    segno.make(base + "/worker.html", error="m").save(buf, kind="svg", scale=8, border=2)
-    return Response(buf.getvalue(), media_type="image/svg+xml")
+    segno.make(worker_url(request), error="m").save(buf, kind="svg", scale=8, border=2)
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
