@@ -19,11 +19,13 @@ NETWORK = os.getenv("KASPA_NETWORK", "testnet-10")
 TREASURY_PRIVATE_KEY = os.getenv("TREASURY_PRIVATE_KEY", "").strip()
 KASPA_RPC_URL = os.getenv("KASPA_RPC_URL", "").strip()
 
-REWARD_SOMPI = _kas("REWARD_KAS", "0.5")
+REWARD_SOMPI = _kas("REWARD_KAS", "1.0")
 PAYOUT_THRESHOLD_SOMPI = _kas("PAYOUT_THRESHOLD_KAS", "1.0")
 HUMANS_PER_TASK = int(os.getenv("HUMANS_PER_TASK", "1"))
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.75"))
+DEMO_FIRST_TASK = os.getenv("DEMO_FIRST_TASK", "expert-6b").strip()
 PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
 
 EXPLORER_TX = "https://explorer-tn10.kaspa.org/txs/"
 FRONTEND_DIR = ROOT / "frontend"
+DEMO_TASKS_FILE = ROOT / "backend" / "demo_tasks.json"

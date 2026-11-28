@@ -36,6 +36,7 @@ Sans elle, leur serveur tourne en mode « hors chaîne » : tout marche sauf le 
 ```bash
 git clone https://github.com/OMZBRK/hackathon-kaspa
 cd hackathon-kaspa
+git checkout dev                # le travail en cours est sur dev, pas sur main
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux : source .venv/bin/activate
 pip install -r requirements.txt
@@ -45,9 +46,49 @@ python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
 
 Puis http://localhost:8000 (client) et http://localhost:8000/worker.html (travailleur).
 
-**Git : chacun sur sa branche**, pour ne pas se marcher dessus : `git checkout -b front` (Clément),
-`git checkout -b ai` (Evann), puis `git push -u origin <branche>` et fusion dans `main`. Les fichiers
-sont séparés par personne, donc peu de conflits.
+### Branches et versions
+
+| Branche | Rôle | Qui pousse dessus |
+|---|---|---|
+| `main` | Uniquement ce qui est **stable et montrable**. C'est ce que voit le jury. | Personne directement : seulement des fusions depuis `dev` |
+| `dev` | Intégration : là où les parties se rejoignent | Fusions des branches personnelles |
+| `kaspa` | Paiements, SDK, API | Omar |
+| `front` | Pages web | Clément |
+| `ai` | Routeur IA, qualité | Evann |
+
+Au quotidien, sur sa propre branche :
+
+```bash
+git checkout front              # ou ai, ou kaspa
+git pull origin dev             # récupérer le travail des autres avant de commencer
+# ... travail, puis :
+git add -A
+git commit -m "ce que j'ai fait"
+git push
+```
+
+Quand une partie marche, on l'intègre dans `dev` :
+
+```bash
+git checkout dev
+git pull
+git merge --no-ff front         # ou ai, ou kaspa
+git push
+```
+
+Quand `dev` est stable et testé, on publie une version sur `main` avec un tag :
+
+```bash
+git checkout main
+git pull
+git merge --no-ff dev
+git tag -a v0.2.0 -m "ce que contient cette version"
+git push origin main --tags
+```
+
+Tags : `v0.1.0` = premier squelette (déjà posé). Monter le 2e chiffre à chaque version montrable
+(`v0.2.0`, `v0.3.0`…), le 3e pour une simple correction (`v0.2.1`). **`v1.0.0` = la version soumise sur Devpost.**
+Les fichiers sont séparés par personne, donc peu de conflits. En cas de conflit : ne pas forcer, prévenir l'autre.
 
 ## 4. Qui fait quoi
 
@@ -78,8 +119,8 @@ Un paiement (`payout`) contient : `txid`, `amount_sompi`, `task_ids`, `payload`,
 `status` (`submitted` → `pending` → `mature`), `pending_after_s`, `mature_after_s`, `explorer`.
 Montants en **sompi** : 1 KAS = 100 000 000 sompi.
 
-**Téléphones et QR code** : le téléphone doit pouvoir joindre le PC. Mettre l'IP locale du PC dans `.env`
-(`PUBLIC_URL=http://192.168.x.x:8000`). Si le wifi de l'école isole les appareils, utiliser un partage de
+**Téléphones et QR code** : le téléphone doit pouvoir joindre le PC. Le QR code utilise automatiquement
+l'IP locale du PC (l'URL est affichée sous le QR code) ; pour un tunnel, mettre `PUBLIC_URL=...` dans `.env`. Si le wifi de l'école isole les appareils, utiliser un partage de
 connexion depuis un téléphone, ou un tunnel. **À tester tôt, c'est le risque n°1 de la démo.**
 
 ### Evann — IA et qualité (`backend/app/ai_router.py`, `backend/app/quality.py`)
@@ -128,3 +169,65 @@ Voir section 2. Ensuite : répétition de la démo complète avec un vrai télé
 Devpost : https://build-ai-on-kaspa.devpost.com/ — lien du repo + slides. Pitch 3 min + 2 min de questions, en anglais.
 Phrase clé face à KaspaStream : *"We don't use AI to check humans — we use humans to check AI."*
 Dire « conçu nativement pour Kaspa », pas « impossible ailleurs ».
+
+---
+
+## 8. Mise à jour 13h : intégration du MEGA PROMPT (prioritaire sur le reste de ce fichier)
+
+### Ce qui a changé dans le code (branche `dev`)
+- **Tâches génériques** : une tâche a maintenant `context`, `question`, `options`, `tier` (`crowd` / `expert`),
+  `model_a`, `model_b`, `ai_missing`, `stage` (0 à 3), `source`. Plus de champ `text` ni `ai_label`.
+- **Lot préparé** : `backend/demo_tasks.json` (fichier d'Evann) est chargé par `POST /api/demo/seed`, en plus
+  de 8 avis passés dans le vrai routeur. Les corrections en texte libre (4a, 4b) ne sont pas chargées.
+- **Tâche du juré** : chaque nouveau travailleur reçoit d'abord `expert-6b` (réglage `DEMO_FIRST_TASK`).
+- **Démo : 1 tâche = 1 paiement** (`REWARD_KAS=1`, `PAYOUT_THRESHOLD_KAS=1`). Mettre à jour son `.env`.
+- **Experts par la preuve** : les tâches `expert` ne sont servies qu'aux travailleurs avec 2 golds et 70 % de fiabilité.
+- **Pièges** : les items `gold` + `trap` du JSON (aujourd'hui seulement `trap-6c`) entrent dans la rotation des
+  golds. Un travailleur qui rate 4 pièges sur ses 5 derniers est marqué `llm_suspect` et son vote pèse moitié moins.
+- **Racine de Merkle** : le payload est `pohw:2:{"w":…,"n":…,"root":…}`. Preuve d'un reçu :
+  `GET /api/payouts/{txid}/proof?leaf=<hash du reçu>`.
+- **Stats** : `stats.by_stage` (tâches et résolues par étage), `cost_per_verified_answer_sompi`, `llm_suspects`.
+- **Signaux navigateur** : `worker.html` envoie `signals: {blur, paste, hidden}` avec chaque réponse.
+
+### Evann : ce qu'il faut brancher
+- `ai_router.classify` peut renvoyer en plus `stage` (0 ou 1), `model_a`, `model_b`, `note` : le tableau de bord
+  les affiche. **Aujourd'hui l'étage 1 affiche 0 % parce qu'aucun arbitre n'existe.**
+- Pour ajouter des pièges : ajouter des items `"gold": true, "trap": true, "expected": …` dans `demo_tasks.json`.
+- L'expérience anti-LLM (3 profils, graphique) peut se faire entièrement par l'API : `POST /api/workers`,
+  `GET /api/workers/{id}/next`, `POST /api/tasks/{id}/answer`, puis `GET /api/workers` pour lire
+  `traps_seen`, `traps_failed`, `llm_suspect`, `signals` de chaque travailleur.
+
+### Clément : ce qui a bougé côté pages
+- `index.html` : bandeau des 4 étages, colonnes Model A / Model B, étiquette « scripted models ».
+- `worker.html` : affiche `context` + `question`, envoie les signaux. Vérifié seulement par l'API et par un
+  contrôle de syntaxe, **pas encore revu à l'écran depuis ces changements.**
+
+### Liste « réel / simulé » à ce stade (à tenir à jour jusqu'au pitch)
+| Élément | État |
+|---|---|
+| Réponses humaines, consensus pondéré, golds, fiabilité, reçus signés, arbre de Merkle | **Réel**, testé |
+| Chiffres KIP-9 | **Réel**, calculés par le SDK |
+| Paiement on-chain, Pending → Mature, racine de Merkle dans le payload | **Réel, testé sur testnet-10 à 13h20** (voir mesures ci-dessous) |
+| Étage 0 | **Classifieur par lexique**, pas deux vrais modèles |
+| Étage 1 (arbitre, test d'inversion) | **N'existe pas** |
+| Réponses des modèles sur le lot préparé | **Écrites à l'avance** (étiquetées « scripted ») |
+| Wallet du juré | **Créé par le serveur**, pas dans le navigateur. Le serveur ne garde pas la clé. |
+| Escalade automatique foule → experts, prix dynamique, échéances | **Pas faits** |
+| Expérience anti-LLM (bots, graphique) | **Pas faite** ; le comptage des pièges existe |
+
+### Mesures réelles sur testnet-10 (13h20, trésorerie financée à 500 KAS)
+- Paiement de 1 KAS avec payload Merkle : **frais 0,0022 KAS** (soit 0,22 %), masse 10 000.
+- **Pending vu en 0,1 à 0,9 s** après l'envoi ; **Mature en 11 à 13 s**.
+- Trois travailleurs payés à la suite sans attente : la monnaie rendue à la trésorerie est mature
+  immédiatement dans notre contexte. Le script `split_treasury.py` n'est donc pas nécessaire.
+- Exemple de transaction : https://explorer-tn10.kaspa.org/txs/fb5f11f16b1e6d8e57d5bb07afefedab850acde7e3becfcfa97c3dadb6042636
+- Piège rencontré, à citer au jury (section 4 du MEGA PROMPT, « Kaspa est un domaine de niche ») : la doc du SDK
+  annonce `event["data"]["record"]`, le `UtxoProcessor` renvoie l'enregistrement directement dans `event["data"]`.
+
+### Points du MEGA PROMPT à ne pas affirmer tels quels
+- « ~0,0001 KAS de frais par paiement » : **faux sur testnet, mesuré à 0,0022 KAS** pour 1 KAS payé. Dire
+  « about 0.002 KAS per payout on testnet, 0.2 % of a 1 KAS payment ». Le taux mainnet n'a pas été vérifié.
+- « Wallet créé dans le navigateur » : faux aujourd'hui (voir tableau).
+- « IDs de tâches dans le payload » (ancien brief) : remplacé par la racine de Merkle.
+- 6b et 6c : réponses attendues cohérentes avec le SDK (0,01 € en sortie directe n'est pas standard ;
+  maturité utilisateur = 100 DAA d'après la doc). Délai de maturité mesuré : 11 à 13 s.

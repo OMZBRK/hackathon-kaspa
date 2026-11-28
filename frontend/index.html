@@ -25,10 +25,11 @@
     </div>
 
     <div class="panel">
-      <h2>2. Routing result</h2>
+      <h2>2. The cascade: each task stops at the cheapest reliable tier</h2>
+      <div class="stages" id="stages"></div>
       <div class="stats" id="stats"></div>
       <table style="margin-top:12px">
-        <thead><tr><th>Review</th><th>AI answer</th><th>Confidence</th><th>Route</th><th>Final</th></tr></thead>
+        <thead><tr><th>Task</th><th>Model A</th><th>Model B</th><th>Stopped at</th><th>Final answer</th></tr></thead>
         <tbody id="tasks"><tr><td colspan="5" class="muted">No tasks yet.</td></tr></tbody>
       </table>
     </div>
@@ -38,7 +39,7 @@
     <div class="panel">
       <h2>3. Humans join by QR code</h2>
       <img class="qr" src="/qr.svg" alt="QR code to the worker page">
-      <p class="small muted" style="text-align:center;margin:8px 0 0"><a href="/worker.html" target="_blank">open worker page</a></p>
+      <p class="small" style="text-align:center;margin:8px 0 0"><a id="workerUrl" class="mono" href="/worker.html" target="_blank">open worker page</a></p>
     </div>
 
     <div class="panel">
@@ -74,11 +75,15 @@ async function api(path, body) {
 }
 
 function renderStats(s) {
+  $("stages").innerHTML = Object.entries(s.by_stage).map(([n, st]) => `<div class="stage s${n}">
+    <span class="small muted">Tier ${n}</span><b>${st.tasks ? Math.round(100 * st.tasks / s.tasks) : 0}%</b>
+    <span>${st.name}</span><span class="small muted">${st.resolved}/${st.tasks} resolved</span></div>`).join("");
   const cells = [
-    [s.tasks, "tasks"], [s.ai_only, "answered by AI alone"],
-    [s.sent_to_humans, "sent to humans"], [s.resolved_by_humans, "resolved by humans"],
-    [s.human_answers, "human answers"], [kas(s.paid_sompi) + " KAS", "paid on-chain"],
-    [kas(s.owed_sompi) + " KAS", "owed (signed receipts)"], [s.payouts, "transactions"],
+    [s.tasks, "tasks"], [s.workers, "humans connected"],
+    [s.cost_per_verified_answer_sompi == null ? "—" : kas(s.cost_per_verified_answer_sompi) + " KAS", "cost per human-verified answer"],
+    [s.llm_suspects, "flagged as LLM copiers"],
+    [kas(s.paid_sompi) + " KAS", "paid on-chain"], [kas(s.owed_sompi) + " KAS", "owed (signed receipts)"],
+    [s.payouts, "transactions"], [kas(s.fees_sompi) + " KAS", "network fees"],
   ];
   $("stats").innerHTML = cells.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
 }
@@ -86,13 +91,15 @@ function renderStats(s) {
 function renderTasks(tasks) {
   if (!tasks.length) return;
   $("tasks").innerHTML = tasks.map(t => {
-    const route = t.status === "ai_done" ? `<span class="pill ai">AI only</span>`
-      : t.status === "resolved" ? `<span class="pill done">human verified</span>`
-      : `<span class="pill human">waiting for humans (${t.answers.length}/${info.humans_per_task})</span>`;
-    const fin = t.final ? `${esc(t.final.answer)}${t.final.by === "humans" ? ` <span class="muted small">(${t.final.votes} vote${t.final.votes > 1 ? "s" : ""}, ${Math.round(t.final.agreement * 100)}% agreement)</span>` : ""}` : "—";
-    return `<tr><td>${esc(t.text)}</td><td>${esc(t.ai_label)}</td>
-      <td><span class="bar"><i style="width:${t.ai_confidence * 100}%"></i></span> ${Math.round(t.ai_confidence * 100)}%</td>
-      <td>${route}</td><td>${fin}</td></tr>`;
+    const need = t.status === "needs_human";
+    const stage = need ? `<span class="pill human">→ ${t.tier === "expert" ? "experts" : "crowd"} (${t.answers.length}/${info.humans_per_task})</span>`
+      : `<span class="pill ${t.stage >= 2 ? "done" : "ai"}">tier ${t.stage}${t.stage >= 2 ? " · human verified" : ""}</span>`;
+    const fin = t.final ? `${esc(t.final.answer)}${t.final.votes ? ` <span class="muted small">(${t.final.votes} vote${t.final.votes > 1 ? "s" : ""}, ${Math.round(t.final.agreement * 100)}%)</span>` : ""}` : "—";
+    const tag = t.source === "scripted" ? ' <span class="pill ai" title="Model answers are prepared in advance for this batch">scripted models</span>' : "";
+    return `<tr><td><b>${esc(t.question)}</b>${tag}<br><span class="muted">${esc(t.context)}</span>
+        ${t.ai_missing ? `<br><span class="small muted">AI is missing: ${esc(t.ai_missing)}</span>` : ""}
+        ${t.note ? `<br><span class="small muted">${esc(t.note)}</span>` : ""}</td>
+      <td>${esc(t.model_a ?? "—")}</td><td>${esc(t.model_b ?? "—")}</td><td>${stage}</td><td>${fin}</td></tr>`;
   }).join("");
 }
 
@@ -104,6 +111,7 @@ function renderPayouts() {
       <span class="pill ${p.status}">${p.status}</span></div>
     <div class="small muted">seen by receiver: ${p.pending_after_s ?? "…"} s · spendable (mature): ${p.mature_after_s ?? "…"} s · fee ${kas(p.fee_sompi)} KAS · mass ${p.mass}</div>
     <div class="mono">payload: ${esc(p.payload)}</div>
+    <div class="small muted">Merkle root of ${p.task_ids.length} signed receipt(s): each worker can prove their task was paid</div>
     <div class="mono"><a href="${p.explorer}" target="_blank">${p.txid}</a></div>
   </div>`).join("");
 }
@@ -111,6 +119,7 @@ function renderPayouts() {
 async function refresh() {
   info = await api("/api/info");
   $("offline").hidden = info.kaspa_enabled;
+  $("workerUrl").href = info.worker_url; $("workerUrl").textContent = info.worker_url;
   if (info.kaspa_enabled) {
     const b = info.treasury_balance;
     $("treasury").innerHTML = `${esc(info.treasury_address)}<br>${info.network} · mature ${kas(b.mature)} KAS · pending ${kas(b.pending)} · outgoing ${kas(b.outgoing)}`;
