@@ -98,7 +98,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .pill.reorg { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
 
 /* ---------- Divers ---------- */
-.qr { background: #fff; border-radius: var(--r-md); padding: 8px; width: 100%; max-width: 260px; display: block; margin: 0 auto; }
+.qr { background: #fff; border-radius: var(--r-md); padding: 16px; width: 100%; max-width: 260px; display: block; margin: 0 auto; }
 .payout { border: 1px solid var(--line); border-left: 3px solid var(--kaspa); border-radius: var(--r-md); padding: 10px 12px;
   margin-bottom: 8px; background: var(--panel-2); font-variant-numeric: tabular-nums; }
 .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: var(--r-md); padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
@@ -116,3 +116,26 @@ tbody tr:last-child td { border-bottom: 0; }
 .progress i { display: block; height: 100%; background: var(--kaspa); transition: width 300ms ease-out; }
 .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 details summary { cursor: pointer; }
+
+/* ---------- Progression du versement ---------- */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+.phone input[type=text] { font-size: 16px; }
+.payment-panel { scroll-margin-top: 12px; }
+.payout-card { padding: 12px; }
+.payout-card.pending { border-left-color: var(--warn); }
+.payout-card.mature { border-left-color: var(--good); }
+.payout-card.reorg { border-left-color: var(--bad); }
+.payout-amount { font-size: 27px; line-height: 1.2; }
+.payout-message { margin: 6px 0 12px; color: var(--text-2); }
+.payout-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  margin: 0; padding: 0; list-style: none; }
+.payout-steps li { border-top: 3px solid var(--line-strong); padding: 5px 2px 0; color: var(--muted);
+  min-height: 74px; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+.payout-steps li.reached { border-color: var(--kaspa); color: var(--text-2); }
+.payout-steps li[aria-current] { border-color: var(--kaspa); color: var(--text); }
+.payout-card.pending li[aria-current] { border-color: var(--warn); }
+.payout-card.mature li[aria-current] { border-color: var(--good); }
+.payout-steps b, .payout-steps span, .payout-steps strong { display: block; }
+.payout-steps b { font-size: 14px; }
+.payout-steps strong { margin-top: 3px; font-size: 14px; color: var(--text); }
